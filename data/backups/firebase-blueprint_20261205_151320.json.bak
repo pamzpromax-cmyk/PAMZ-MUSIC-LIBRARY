@@ -1,0 +1,697 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Core authenticated user account record (PII protected).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "role": { "type": "string", "enum": ["user", "moderator", "editor", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "deleted"] },
+        "country": { "type": "string", "maxLength": 8 },
+        "language": { "type": "string", "maxLength": 12 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII public creator/listener identity.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Extended user profile preferences and metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "avatarUrl": { "type": "string", "maxLength": 1000 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "country": { "type": "string", "maxLength": 8 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Persistent user playback, download, appearance, accessibility, and privacy settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "theme": { "type": "string", "enum": ["dark", "light", "system"] },
+        "audioQuality": { "type": "string", "enum": ["low", "standard", "high", "lossless"] },
+        "videoQuality": { "type": "string", "enum": ["480p", "720p", "1080p", "auto"] },
+        "downloadQuality": { "type": "string", "enum": ["standard", "high"] },
+        "wifiOnlyDownloads": { "type": "boolean" },
+        "downloadNetworkMode": { "type": "string", "enum": ["wifi_only", "mobile_only", "any"] },
+        "operatingMode": { "type": "string", "enum": ["automatic", "online", "offline"] },
+        "autoplay": { "type": "boolean" },
+        "backgroundPlayback": { "type": "boolean" },
+        "playbackSpeed": { "type": "number" },
+        "subtitlesEnabled": { "type": "boolean" },
+        "textScale": { "type": "string", "enum": ["sm", "md", "lg"] },
+        "language": { "type": "string", "maxLength": 12 },
+        "notificationsEnabled": { "type": "boolean" },
+        "audioOutput": { "type": "string", "enum": ["speaker", "wired", "bluetooth"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "theme", "audioQuality", "videoQuality", "wifiOnlyDownloads", "updatedAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "Role definition for RBAC.",
+      "type": "object",
+      "properties": {
+        "roleId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "permissionKeys": { "type": "array", "description": "Bounded list of permission keys." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roleId", "name", "permissionKeys", "updatedAt"]
+    },
+    "Permission": {
+      "title": "Permission",
+      "description": "Granular RBAC permission descriptor.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scope": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "label", "scope", "updatedAt"]
+    },
+    "Artist": {
+      "title": "Artist",
+      "description": "Music artist profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "country": { "type": "string", "maxLength": 64 },
+        "bio": { "type": "string", "maxLength": 2000 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "monthlyListeners": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "genre", "status", "createdAt", "updatedAt"]
+    },
+    "MusicCategory": {
+      "title": "MusicCategory",
+      "description": "Admin-managed music category / genre taxonomy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "sortOrder": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "sortOrder", "enabled", "status", "createdAt", "updatedAt"]
+    },
+    "Album": {
+      "title": "Album",
+      "description": "Music album metadata (CMS or user-created personal album).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "artistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "releaseYear": { "type": "integer" },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "artistId", "artistName", "status", "createdAt", "updatedAt"]
+    },
+    "Song": {
+      "title": "Song",
+      "description": "Streamable music track with licensing and download permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "artistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artistName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "albumId": { "type": "string", "maxLength": 128 },
+        "albumTitle": { "type": "string", "maxLength": 200 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "durationSec": { "type": "integer" },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "artworkUrl": { "type": "string", "maxLength": 1000 },
+        "downloadAllowed": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "playCount": { "type": "integer" },
+        "rightsId": { "type": "string", "maxLength": 128 },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "scheduled", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "artistId", "artistName", "durationSec", "streamUrl", "downloadAllowed", "status", "createdAt", "updatedAt"]
+    },
+    "Playlist": {
+      "title": "Playlist",
+      "description": "User-created or curated music playlist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "isPublic", "createdAt", "updatedAt"]
+    },
+    "PlaylistItem": {
+      "title": "PlaylistItem",
+      "description": "Individual song reference in a playlist.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playlistId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "songId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "position": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "playlistId", "userId", "songId", "position", "createdAt"]
+    },
+    "Movie": {
+      "title": "Movie",
+      "description": "Streamable movie item with resolutions, subtitles, and rights.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "releaseYear": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "posterUrl": { "type": "string", "maxLength": 1000 },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "trailerUrl": { "type": "string", "maxLength": 1000 },
+        "downloadAllowed": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "viewCount": { "type": "integer" },
+        "rightsId": { "type": "string", "maxLength": 128 },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "scheduled", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "genre", "durationSec", "streamUrl", "downloadAllowed", "status", "createdAt", "updatedAt"]
+    },
+    "MovieCategory": {
+      "title": "MovieCategory",
+      "description": "Movie genre/category definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sortOrder": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "sortOrder", "status", "updatedAt"]
+    },
+    "Series": {
+      "title": "Series",
+      "description": "TV series entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "genre": { "type": "string", "maxLength": 64 },
+        "posterUrl": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "genre", "status", "createdAt", "updatedAt"]
+    },
+    "Season": {
+      "title": "Season",
+      "description": "TV series season.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seasonNumber": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "seriesId", "seasonNumber", "status", "updatedAt"]
+    },
+    "Episode": {
+      "title": "Episode",
+      "description": "TV series episode.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seriesId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seasonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "episodeNumber": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "durationSec": { "type": "integer" },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "downloadAllowed": { "type": "boolean" },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "archived"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "seriesId", "seasonId", "episodeNumber", "title", "durationSec", "streamUrl", "downloadAllowed", "status", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Digital library eBook, PDF, or EPUB document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 64 },
+        "format": { "type": "string", "enum": ["ebook", "pdf", "epub"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "contentUrl": { "type": "string", "maxLength": 1000 },
+        "pagesCount": { "type": "integer" },
+        "downloadAllowed": { "type": "boolean" },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "author", "format", "pagesCount", "downloadAllowed", "status", "createdAt", "updatedAt"]
+    },
+    "Audiobook": {
+      "title": "Audiobook",
+      "description": "Narrated audiobook release.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "narrator": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 64 },
+        "durationSec": { "type": "integer" },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "downloadAllowed": { "type": "boolean" },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "author", "durationSec", "streamUrl", "downloadAllowed", "status", "createdAt", "updatedAt"]
+    },
+    "Podcast": {
+      "title": "Podcast",
+      "description": "Podcast show metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "host": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "host", "status", "createdAt", "updatedAt"]
+    },
+    "PodcastEpisode": {
+      "title": "PodcastEpisode",
+      "description": "Individual podcast episode.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "podcastId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "durationSec": { "type": "integer" },
+        "streamUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "downloadAllowed": { "type": "boolean" },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "fileSizeBytes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "pending", "unpublished", "archived"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "podcastId", "title", "durationSec", "streamUrl", "downloadAllowed", "status", "updatedAt"]
+    },
+    "Download": {
+      "title": "Download",
+      "description": "User authorized offline media download record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaType": { "type": "string", "enum": ["song", "movie", "episode", "audiobook", "podcast_episode", "book"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "quality": { "type": "string", "maxLength": 32 },
+        "sizeBytes": { "type": "integer" },
+        "progressPct": { "type": "integer" },
+        "status": { "type": "string", "enum": ["queued", "downloading", "paused", "completed", "cancelled", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mediaId", "mediaType", "title", "progressPct", "status", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "User saved favorite or watchlist item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaType": { "type": "string", "enum": ["song", "album", "movie", "series", "book", "audiobook", "podcast"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mediaId", "mediaType", "createdAt"]
+    },
+    "WatchHistory": {
+      "title": "WatchHistory",
+      "description": "User video playback position and history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaType": { "type": "string", "enum": ["movie", "episode"] },
+        "positionSec": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mediaId", "mediaType", "positionSec", "durationSec", "updatedAt"]
+    },
+    "ListeningHistory": {
+      "title": "ListeningHistory",
+      "description": "User audio listening position and history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaType": { "type": "string", "enum": ["song", "audiobook", "podcast_episode"] },
+        "positionSec": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "mediaId", "mediaType", "positionSec", "durationSec", "updatedAt"]
+    },
+    "ReadingProgress": {
+      "title": "ReadingProgress",
+      "description": "User digital book reading page and bookmarks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currentPage": { "type": "integer" },
+        "totalPages": { "type": "integer" },
+        "bookmarks": { "type": "array", "description": "Bounded bookmarked page numbers." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "bookId", "currentPage", "totalPages", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Object storage asset metadata reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "filename": { "type": "string", "maxLength": 260 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "storageProvider": { "type": "string", "enum": ["r2", "local"] },
+        "storageKey": { "type": "string", "maxLength": 500 },
+        "fileFormat": { "type": "string", "maxLength": 32 },
+        "bucketName": { "type": "string", "maxLength": 128 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "sizeBytes": { "type": "integer" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "storagePath", "mimeType", "sizeBytes", "uploadedBy", "status", "createdAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Promotional homepage banner managed by CMS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "targetRoute": { "type": "string", "maxLength": 200 },
+        "sortOrder": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "sortOrder", "status", "updatedAt"]
+    },
+    "AppPage": {
+      "title": "AppPage",
+      "description": "Dynamic CMS-managed navigation page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "icon": { "type": "string", "maxLength": 64 },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "customBody": { "type": "string", "maxLength": 5000 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "visible", "sortOrder", "status", "updatedAt"]
+    },
+    "UiConfiguration": {
+      "title": "UiConfiguration",
+      "description": "CMS UI Designer theme, section ordering, and versioned drafts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "sectionsOrder": { "type": "array", "description": "Bounded ordered section IDs." },
+        "hiddenSections": { "type": "array", "description": "Bounded hidden section IDs." },
+        "version": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft", "archived"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "appName", "accentColor", "sectionsOrder", "version", "status", "updatedAt"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Global platform configuration and feature flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guestBrowsingEnabled": { "type": "boolean" },
+        "downloadsEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "maxDownloadLimitPerUser": { "type": "integer" },
+        "downloadExpirationDays": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "guestBrowsingEnabled", "downloadsEnabled", "maintenanceMode", "status", "updatedAt"]
+    },
+    "Advertisement": {
+      "title": "Advertisement",
+      "description": "AdMob placement and promotional campaign configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "format": { "type": "string", "enum": ["banner", "native", "interstitial", "rewarded"] },
+        "placement": { "type": "string", "maxLength": 80 },
+        "adUnitId": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 150 },
+        "frequencyCap": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "format", "placement", "adUnitId", "enabled", "status", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "category": { "type": "string", "enum": ["release", "download", "promotion", "account"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "message", "category", "read", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "User content takedown, copyright, or issue report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin security and publishing audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "action", "createdAt"]
+    },
+    "ContentRight": {
+      "title": "ContentRight",
+      "description": "Copyright, licensing, and territory permissions metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rightsHolder": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "licenseType": { "type": "string", "enum": ["licensed", "public_domain", "authorized_upload"] },
+        "territories": { "type": "array", "description": "Allowed territory ISO codes." },
+        "streamingAllowed": { "type": "boolean" },
+        "downloadAllowed": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["published", "revoked"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rightsHolder", "licenseType", "streamingAllowed", "downloadAllowed", "status", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator membership document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Authenticated user account metadata (owner/admin only)." },
+    "/users/{userId}/public/{docId}": { "schema": { "$ref": "#/entities/UserPublicProfile" }, "description": "Non-PII public profile slice." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/User" }, "description": "PII isolated private user slice." },
+    "/user_profiles/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profile details (owner/admin only)." },
+    "/user_settings/{userId}": { "schema": { "$ref": "#/entities/UserSettings" }, "description": "User preferences (owner/admin only)." },
+    "/user_roles/{roleId}": { "schema": { "$ref": "#/entities/UserRole" }, "description": "RBAC role definitions (admin only)." },
+    "/permissions/{permissionId}": { "schema": { "$ref": "#/entities/Permission" }, "description": "RBAC permission keys (admin only)." },
+    "/music_categories/{categoryId}": { "schema": { "$ref": "#/entities/MusicCategory" }, "description": "Published & CMS music categories." },
+    "/artists/{artistId}": { "schema": { "$ref": "#/entities/Artist" }, "description": "Published music artists." },
+    "/albums/{albumId}": { "schema": { "$ref": "#/entities/Album" }, "description": "Published music albums and user-created albums." },
+    "/songs/{songId}": { "schema": { "$ref": "#/entities/Song" }, "description": "Published streamable songs." },
+    "/lyrics/{lyricId}": { "schema": { "$ref": "#/entities/Song" }, "description": "Published song lyrics and synced lines." },
+    "/videos/{videoId}": { "schema": { "$ref": "#/entities/Movie" }, "description": "Published music videos, shorts, entertainment and educational videos." },
+    "/upload_jobs/{jobId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Resumable admin CMS upload jobs." },
+    "/sync_operations/{opId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Idempotent user hybrid sync operation records." },
+    "/playlists/{playlistId}": { "schema": { "$ref": "#/entities/Playlist" }, "description": "User playlists." },
+    "/playlist_items/{itemId}": { "schema": { "$ref": "#/entities/PlaylistItem" }, "description": "Tracks inside user playlists." },
+    "/movies/{movieId}": { "schema": { "$ref": "#/entities/Movie" }, "description": "Published movies." },
+    "/movie_categories/{categoryId}": { "schema": { "$ref": "#/entities/MovieCategory" }, "description": "Movie genres and categories." },
+    "/series/{seriesId}": { "schema": { "$ref": "#/entities/Series" }, "description": "Published TV series." },
+    "/seasons/{seasonId}": { "schema": { "$ref": "#/entities/Season" }, "description": "TV series seasons." },
+    "/episodes/{episodeId}": { "schema": { "$ref": "#/entities/Episode" }, "description": "TV series episodes." },
+    "/books/{bookId}": { "schema": { "$ref": "#/entities/Book" }, "description": "Digital library eBooks, PDFs, EPUBs." },
+    "/audiobooks/{audiobookId}": { "schema": { "$ref": "#/entities/Audiobook" }, "description": "Published audiobooks." },
+    "/podcasts/{podcastId}": { "schema": { "$ref": "#/entities/Podcast" }, "description": "Published podcast shows." },
+    "/podcast_episodes/{episodeId}": { "schema": { "$ref": "#/entities/PodcastEpisode" }, "description": "Published podcast episodes." },
+    "/downloads/{downloadId}": { "schema": { "$ref": "#/entities/Download" }, "description": "User authorized download tasks." },
+    "/favorites/{favoriteId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "User favorites and watchlists." },
+    "/watch_history/{historyId}": { "schema": { "$ref": "#/entities/WatchHistory" }, "description": "User movie and episode playback positions." },
+    "/listening_history/{historyId}": { "schema": { "$ref": "#/entities/ListeningHistory" }, "description": "User audio listening positions." },
+    "/reading_progress/{progressId}": { "schema": { "$ref": "#/entities/ReadingProgress" }, "description": "User eBook reading progress and bookmarks." },
+    "/media_assets/{assetId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "CMS media asset registry." },
+    "/banners/{bannerId}": { "schema": { "$ref": "#/entities/Banner" }, "description": "Homepage promotional banners." },
+    "/app_pages/{pageId}": { "schema": { "$ref": "#/entities/AppPage" }, "description": "CMS-managed dynamic navigation pages." },
+    "/ui_configuration/{configId}": { "schema": { "$ref": "#/entities/UiConfiguration" }, "description": "CMS UI Designer configuration and drafts." },
+    "/app_settings/{settingId}": { "schema": { "$ref": "#/entities/AppSetting" }, "description": "Global application settings." },
+    "/advertisements/{adId}": { "schema": { "$ref": "#/entities/Advertisement" }, "description": "Google AdMob configuration and placements." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User notifications." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Takedown and moderation reports." },
+    "/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable admin audit log." },
+    "/content_rights/{rightsId}": { "schema": { "$ref": "#/entities/ContentRight" }, "description": "Licensing and territory rights." },
+    "/admin_users/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Verified administrator roster." }
+  }
+}

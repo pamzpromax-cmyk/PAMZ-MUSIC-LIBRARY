@@ -1,0 +1,364 @@
+import path from 'path';
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  UploadPartCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+export type StorageProviderKind = 'r2' | 'local';
+export type R2MediaFolder =
+  | 'audio'
+  | 'video'
+  | 'documents'
+  | 'artwork'
+  | 'avatars'
+  | 'captions'
+  | 'uploads';
+
+export interface R2Config {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucketName: string;
+  publicUrl: string;
+}
+
+export interface R2StatusSummary {
+  provider: StorageProviderKind;
+  r2Configured: boolean;
+  bucketName: string | null;
+  publicUrlConfigured: boolean;
+  r2ObjectsCount: number;
+  localUploadsCount: number;
+  totalAssetBytes: number;
+}
+
+const MULTIPART_THRESHOLD_BYTES = 5 * 1024 * 1024; // 5 MiB minimum S3/R2 part size
+
+let cachedClientKey = '';
+let cachedClient: S3Client | null = null;
+
+export function getR2Config(): R2Config {
+  return {
+    accountId: String(process.env.R2_ACCOUNT_ID || '').trim(),
+    accessKeyId: String(process.env.R2_ACCESS_KEY_ID || '').trim(),
+    secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || '').trim(),
+    bucketName: String(process.env.R2_BUCKET_NAME || '').trim(),
+    publicUrl: String(process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, ''),
+  };
+}
+
+export function isR2Configured(): boolean {
+  const cfg = getR2Config();
+  return Boolean(cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey && cfg.bucketName);
+}
+
+export function getR2Client(): S3Client {
+  const cfg = getR2Config();
+  if (!cfg.accountId || !cfg.accessKeyId || !cfg.secretAccessKey || !cfg.bucketName) {
+    throw new Error('Cloudflare R2 storage is not configured in server environment variables.');
+  }
+  const clientKey = `${cfg.accountId}:${cfg.accessKeyId}:${cfg.bucketName}`;
+  if (cachedClient && cachedClientKey === clientKey) {
+    return cachedClient;
+  }
+  cachedClient = new S3Client({
+    region: 'auto',
+    endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: cfg.accessKeyId,
+      secretAccessKey: cfg.secretAccessKey,
+    },
+  });
+  cachedClientKey = clientKey;
+  return cachedClient;
+}
+
+export function resolveMediaFolder(mimeType: string, hint?: string): R2MediaFolder {
+  const cleanHint = String(hint || '').toLowerCase().trim();
+  const cleanMime = String(mimeType || '').toLowerCase().trim();
+
+  if (cleanHint === 'avatar' || cleanHint === 'avatars' || cleanHint === 'profile') {
+    return 'avatars';
+  }
+  if (cleanHint === 'captions' || cleanHint === 'caption' || cleanMime === 'text/vtt') {
+    return 'captions';
+  }
+  if (
+    cleanHint === 'artwork' ||
+    cleanHint === 'cover' ||
+    cleanHint === 'poster' ||
+    cleanHint === 'thumbnail' ||
+    cleanHint === 'banner' ||
+    cleanMime.startsWith('image/')
+  ) {
+    return 'artwork';
+  }
+  if (
+    cleanHint === 'audio' ||
+    cleanHint === 'song' ||
+    cleanHint === 'audiobook' ||
+    cleanHint === 'podcast' ||
+    cleanMime.startsWith('audio/')
+  ) {
+    return 'audio';
+  }
+  if (
+    cleanHint === 'video' ||
+    cleanHint === 'movie' ||
+    cleanHint === 'episode' ||
+    cleanMime.startsWith('video/')
+  ) {
+    return 'video';
+  }
+  if (
+    cleanHint === 'book' ||
+    cleanHint === 'document' ||
+    cleanHint === 'documents' ||
+    cleanMime === 'application/pdf' ||
+    cleanMime === 'application/epub+zip' ||
+    cleanMime === 'text/plain'
+  ) {
+    return 'documents';
+  }
+  return 'uploads';
+}
+
+export function inferFileFormat(filename: string, mimeType?: string): string {
+  const ext = path.extname(String(filename || '')).replace(/^\./, '').toLowerCase();
+  if (ext && /^[a-z0-9]{1,10}$/.test(ext)) return ext;
+  const cleanMime = String(mimeType || '').toLowerCase().split(';')[0].trim();
+  const mimeMap: Record<string, string> = {
+    'audio/mpeg': 'mp3',
+    'audio/mp3': 'mp3',
+    'audio/wav': 'wav',
+    'audio/x-wav': 'wav',
+    'audio/flac': 'flac',
+    'audio/ogg': 'ogg',
+    'audio/aac': 'aac',
+    'audio/mp4': 'm4a',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'video/quicktime': 'mov',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'application/pdf': 'pdf',
+    'application/epub+zip': 'epub',
+    'text/vtt': 'vtt',
+    'text/plain': 'txt',
+  };
+  return mimeMap[cleanMime] || 'bin';
+}
+
+export function buildR2ObjectKey(folder: R2MediaFolder, uniqueFilename: string): string {
+  const cleanName = path
+    .basename(String(uniqueFilename || 'file.bin'))
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+/, '');
+  const safeName = cleanName || `asset_${Date.now()}.bin`;
+  return `${folder}/${safeName}`;
+}
+
+export async function uploadMultipartToR2(params: {
+  key: string;
+  body: Buffer;
+  contentType: string;
+  metadata?: Record<string, string>;
+}): Promise<{ bucketName: string; key: string; sizeBytes: number; etag?: string }> {
+  const cfg = getR2Config();
+  const client = getR2Client();
+  const createResp = await client.send(
+    new CreateMultipartUploadCommand({
+      Bucket: cfg.bucketName,
+      Key: params.key,
+      ContentType: params.contentType || 'application/octet-stream',
+      Metadata: params.metadata,
+    })
+  );
+  const uploadId = createResp.UploadId;
+  if (!uploadId) {
+    throw new Error('Failed to initialize R2 multipart upload.');
+  }
+
+  const partSize = MULTIPART_THRESHOLD_BYTES;
+  const completedParts: { ETag?: string; PartNumber: number }[] = [];
+
+  try {
+    let offset = 0;
+    let partNumber = 1;
+    while (offset < params.body.length) {
+      const end = Math.min(params.body.length, offset + partSize);
+      const slice = params.body.subarray(offset, end);
+      const partResp = await client.send(
+        new UploadPartCommand({
+          Bucket: cfg.bucketName,
+          Key: params.key,
+          UploadId: uploadId,
+          PartNumber: partNumber,
+          Body: slice,
+        })
+      );
+      completedParts.push({
+        ETag: partResp.ETag,
+        PartNumber: partNumber,
+      });
+      offset = end;
+      partNumber += 1;
+    }
+
+    const completeResp = await client.send(
+      new CompleteMultipartUploadCommand({
+        Bucket: cfg.bucketName,
+        Key: params.key,
+        UploadId: uploadId,
+        MultipartUpload: { Parts: completedParts },
+      })
+    );
+    return {
+      bucketName: cfg.bucketName,
+      key: params.key,
+      sizeBytes: params.body.length,
+      etag: completeResp.ETag,
+    };
+  } catch (err) {
+    try {
+      await client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: cfg.bucketName,
+          Key: params.key,
+          UploadId: uploadId,
+        })
+      );
+    } catch {
+      // Best-effort abort cleanup
+    }
+    throw err;
+  }
+}
+
+export async function uploadBufferToR2(params: {
+  key: string;
+  body: Buffer;
+  contentType: string;
+  metadata?: Record<string, string>;
+}): Promise<{ bucketName: string; key: string; sizeBytes: number; etag?: string }> {
+  if (params.body.length >= MULTIPART_THRESHOLD_BYTES) {
+    return uploadMultipartToR2(params);
+  }
+  const cfg = getR2Config();
+  const client = getR2Client();
+  const putResp = await client.send(
+    new PutObjectCommand({
+      Bucket: cfg.bucketName,
+      Key: params.key,
+      Body: params.body,
+      ContentType: params.contentType || 'application/octet-stream',
+      Metadata: params.metadata,
+    })
+  );
+  return {
+    bucketName: cfg.bucketName,
+    key: params.key,
+    sizeBytes: params.body.length,
+    etag: putResp.ETag,
+  };
+}
+
+export async function getR2Object(key: string, rangeHeader?: string) {
+  const cfg = getR2Config();
+  const client = getR2Client();
+  const resp = await client.send(
+    new GetObjectCommand({
+      Bucket: cfg.bucketName,
+      Key: key,
+      ...(rangeHeader ? { Range: rangeHeader } : {}),
+    })
+  );
+  return resp;
+}
+
+export async function headR2Object(key: string) {
+  const cfg = getR2Config();
+  const client = getR2Client();
+  return client.send(
+    new HeadObjectCommand({
+      Bucket: cfg.bucketName,
+      Key: key,
+    })
+  );
+}
+
+export async function deleteR2Object(key: string): Promise<void> {
+  if (!isR2Configured() || !key) return;
+  const cfg = getR2Config();
+  const client = getR2Client();
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: cfg.bucketName,
+      Key: key,
+    })
+  );
+}
+
+export async function getR2PresignedGetUrl(
+  key: string,
+  expiresInSec = 300,
+  downloadFilename?: string
+): Promise<string> {
+  const cfg = getR2Config();
+  const client = getR2Client();
+  const safeTtl = Math.max(60, Math.min(3600, Math.round(expiresInSec)));
+  const cleanFilename = downloadFilename
+    ? path.basename(downloadFilename).replace(/[^a-zA-Z0-9._ -]+/g, '_')
+    : undefined;
+  const cmd = new GetObjectCommand({
+    Bucket: cfg.bucketName,
+    Key: key,
+    ...(cleanFilename
+      ? { ResponseContentDisposition: `attachment; filename="${cleanFilename}"` }
+      : {}),
+  });
+  return getSignedUrl(client, cmd, { expiresIn: safeTtl });
+}
+
+export async function getR2PresignedPutUrl(
+  key: string,
+  contentType: string,
+  expiresInSec = 900
+): Promise<string> {
+  const cfg = getR2Config();
+  const client = getR2Client();
+  const safeTtl = Math.max(60, Math.min(3600, Math.round(expiresInSec)));
+  const cmd = new PutObjectCommand({
+    Bucket: cfg.bucketName,
+    Key: key,
+    ContentType: contentType || 'application/octet-stream',
+  });
+  return getSignedUrl(client, cmd, { expiresIn: safeTtl });
+}
+
+export function getR2StatusSummary(counts: {
+  r2ObjectsCount: number;
+  localUploadsCount: number;
+  totalAssetBytes: number;
+}): R2StatusSummary {
+  const cfg = getR2Config();
+  const configured = isR2Configured();
+  return {
+    provider: configured ? 'r2' : 'local',
+    r2Configured: configured,
+    bucketName: configured ? cfg.bucketName : null,
+    publicUrlConfigured: Boolean(cfg.publicUrl),
+    r2ObjectsCount: counts.r2ObjectsCount,
+    localUploadsCount: counts.localUploadsCount,
+    totalAssetBytes: counts.totalAssetBytes,
+  };
+}

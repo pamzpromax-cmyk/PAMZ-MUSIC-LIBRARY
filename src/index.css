@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --pamz-accent: #D4AF37;
+    --pamz-bg: #F8F7F4;
+    --pamz-surface: #FFFFFF;
+    --pamz-text: #121218;
+    --pamz-font-display: 'Playfair Display', Georgia, serif;
+    --pamz-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .dark {
+    --pamz-bg: #0B0B0F;
+    --pamz-surface: #14141B;
+    --pamz-text: #F5F2EB;
+  }
+
+  html {
+    font-family: var(--pamz-font-body);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--pamz-bg);
+    color: var(--pamz-text);
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+}
+
+.font-display {
+  font-family: var(--pamz-font-display);
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes pamz-wave {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-pamz-wave {
+  animation: pamz-wave 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pamz-wave {
+    animation: none;
+  }
+}

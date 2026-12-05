@@ -1,0 +1,1092 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers & 4-Role RBAC (Super Admin, Editor, Moderator, Normal User)
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'pamzpromax@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && (
+          (
+            exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.status == 'active' &&
+            get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.role in ['admin', 'super_admin']
+          ) || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+          )
+        )
+      );
+    }
+
+    function isEditor() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'editor'
+      );
+    }
+
+    function isModerator() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'moderator'
+      );
+    }
+
+    function isStaff() {
+      return isAdmin() || isEditor() || isModerator();
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function hasValidCloudinaryFields(data) {
+      return (!('storageProvider' in data) || data.storageProvider in ['cloudinary', 'local', 'r2'])
+        && isOptionalString(data, 'storageKey', 500)
+        && isOptionalString(data, 'cloudinaryPublicId', 500)
+        && (!('cloudinaryResourceType' in data) || data.cloudinaryResourceType in ['image', 'video', 'raw'])
+        && (!('cloudinaryDeliveryType' in data) || data.cloudinaryDeliveryType in ['upload', 'authenticated', 'private'])
+        && (!('cloudinaryVersion' in data) || data.cloudinaryVersion is int || (data.cloudinaryVersion is string && data.cloudinaryVersion.size() <= 64))
+        && isOptionalString(data, 'cloudinaryFolder', 200);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'status', 'country', 'language', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.email, 254)
+        && isNonEmptyString(data.displayName, 100)
+        && isOptionalString(data, 'photoUrl', 1000)
+        && data.role in ['user', 'moderator', 'editor', 'admin']
+        && data.status in ['active', 'suspended', 'deleted']
+        && isOptionalString(data, 'country', 8)
+        && isOptionalString(data, 'language', 12)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.displayName, 100)
+        && isOptionalString(data, 'photoUrl', 1000)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'avatarUrl', 'bio', 'country', 'timezone', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isNonEmptyString(data.displayName, 100)
+        && isNonEmptyString(data.email, 254)
+        && isOptionalString(data, 'avatarUrl', 1000)
+        && isOptionalString(data, 'bio', 500)
+        && isOptionalString(data, 'country', 8)
+        && isOptionalString(data, 'timezone', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['userId', 'theme', 'audioQuality', 'videoQuality', 'wifiOnlyDownloads', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'theme', 'audioQuality', 'videoQuality', 'downloadQuality', 'wifiOnlyDownloads', 'downloadNetworkMode', 'operatingMode', 'autoplay', 'backgroundPlayback', 'playbackSpeed', 'subtitlesEnabled', 'textScale', 'language', 'notificationsEnabled', 'audioOutput', 'twoFactorEnabled', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.theme in ['dark', 'light', 'system']
+        && data.audioQuality in ['low', 'standard', 'high', 'lossless']
+        && data.videoQuality in ['480p', '720p', '1080p', 'auto']
+        && data.wifiOnlyDownloads is bool
+        && (!('downloadNetworkMode' in data) || data.downloadNetworkMode in ['wifi_only', 'mobile_only', 'any'])
+        && (!('operatingMode' in data) || data.operatingMode in ['automatic', 'online', 'offline'])
+        && (!('downloadQuality' in data) || data.downloadQuality in ['standard', 'high'])
+        && (!('autoplay' in data) || data.autoplay is bool)
+        && (!('backgroundPlayback' in data) || data.backgroundPlayback is bool)
+        && (!('playbackSpeed' in data) || (data.playbackSpeed is number && data.playbackSpeed >= 0.5 && data.playbackSpeed <= 3.0))
+        && (!('subtitlesEnabled' in data) || data.subtitlesEnabled is bool)
+        && (!('textScale' in data) || data.textScale in ['sm', 'md', 'lg'])
+        && isOptionalString(data, 'language', 12)
+        && (!('notificationsEnabled' in data) || data.notificationsEnabled is bool)
+        && (!('audioOutput' in data) || data.audioOutput in ['speaker', 'wired', 'bluetooth'])
+        && (!('twoFactorEnabled' in data) || data.twoFactorEnabled is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserRole(data) {
+      return data.keys().hasAll(['roleId', 'name', 'permissionKeys', 'updatedAt'])
+        && data.keys().hasOnly(['roleId', 'name', 'description', 'permissionKeys', 'updatedAt'])
+        && isValidId(data.roleId)
+        && isNonEmptyString(data.name, 80)
+        && isOptionalString(data, 'description', 300)
+        && data.permissionKeys is list
+        && data.permissionKeys.size() <= 50
+        && (data.permissionKeys.size() == 0 || data.permissionKeys[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPermission(data) {
+      return data.keys().hasAll(['key', 'label', 'scope', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'label', 'scope', 'updatedAt'])
+        && isValidId(data.key)
+        && isNonEmptyString(data.label, 120)
+        && isNonEmptyString(data.scope, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArtist(data) {
+      return data.keys().hasAll(['id', 'name', 'genre', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'genre', 'country', 'bio', 'artworkUrl', 'monthlyListeners', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 150)
+        && isNonEmptyString(data.genre, 64)
+        && isOptionalString(data, 'country', 64)
+        && isOptionalString(data, 'bio', 2000)
+        && isOptionalString(data, 'artworkUrl', 1000)
+        && (!('monthlyListeners' in data) || data.monthlyListeners is int)
+        && data.status in ['published', 'draft', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMusicCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'sortOrder', 'enabled', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'sortOrder', 'enabled', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 80)
+        && isOptionalString(data, 'description', 400)
+        && data.sortOrder is int
+        && data.enabled is bool
+        && data.status in ['published', 'draft']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlbum(data) {
+      return data.keys().hasAll(['id', 'title', 'artistId', 'artistName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'artistId', 'artistName', 'genre', 'releaseYear', 'artworkUrl', 'description', 'ownerUserId', 'isPublic', 'trackIds', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isValidId(data.artistId)
+        && isNonEmptyString(data.artistName, 150)
+        && isOptionalString(data, 'genre', 64)
+        && (!('releaseYear' in data) || data.releaseYear is int)
+        && isOptionalString(data, 'artworkUrl', 1000)
+        && isOptionalString(data, 'description', 1000)
+        && isOptionalString(data, 'ownerUserId', 128)
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && (!('trackIds' in data) || (data.trackIds is list && data.trackIds.size() <= 100 && (data.trackIds.size() == 0 || data.trackIds[0] is string)))
+        && data.status in ['published', 'draft', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSong(data) {
+      return data.keys().hasAll(['id', 'title', 'artistId', 'artistName', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'artistId', 'artistName', 'albumId', 'albumTitle', 'categoryId', 'genre', 'durationSec', 'streamUrl', 'artworkUrl', 'downloadAllowed', 'featured', 'playCount', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'scheduledAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isValidId(data.artistId)
+        && isNonEmptyString(data.artistName, 150)
+        && isOptionalString(data, 'albumId', 128)
+        && isOptionalString(data, 'albumTitle', 200)
+        && isOptionalString(data, 'categoryId', 128)
+        && isOptionalString(data, 'genre', 64)
+        && data.durationSec is int && data.durationSec >= 0
+        && isNonEmptyString(data.streamUrl, 1000)
+        && isOptionalString(data, 'artworkUrl', 1000)
+        && data.downloadAllowed is bool
+        && (!('featured' in data) || data.featured is bool)
+        && (!('playCount' in data) || data.playCount is int)
+        && isOptionalString(data, 'rightsId', 128)
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && isOptionalString(data, 'scheduledAt', 64)
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'scheduled', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaylist(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'description', 'coverUrl', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isNonEmptyString(data.title, 150)
+        && isOptionalString(data, 'description', 500)
+        && isOptionalString(data, 'coverUrl', 1000)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaylistItem(data) {
+      return data.keys().hasAll(['id', 'playlistId', 'userId', 'songId', 'position', 'createdAt'])
+        && data.keys().hasOnly(['id', 'playlistId', 'userId', 'songId', 'position', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.playlistId)
+        && isValidId(data.userId)
+        && isValidId(data.songId)
+        && data.position is int && data.position >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMovie(data) {
+      return data.keys().hasAll(['id', 'title', 'genre', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'categoryId', 'genre', 'releaseYear', 'releaseDate', 'cast', 'directors', 'ageRating', 'durationSec', 'posterUrl', 'streamUrl', 'trailerUrl', 'captionsUrl', 'downloadAllowed', 'featured', 'viewCount', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'scheduledAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'description', 2500)
+        && isOptionalString(data, 'categoryId', 128)
+        && isNonEmptyString(data.genre, 64)
+        && (!('releaseYear' in data) || data.releaseYear is int)
+        && isOptionalString(data, 'releaseDate', 32)
+        && (!('cast' in data) || (data.cast is list && data.cast.size() <= 30 && (data.cast.size() == 0 || data.cast[0] is string)))
+        && (!('directors' in data) || (data.directors is list && data.directors.size() <= 15 && (data.directors.size() == 0 || data.directors[0] is string)))
+        && isOptionalString(data, 'ageRating', 24)
+        && data.durationSec is int && data.durationSec >= 0
+        && isOptionalString(data, 'posterUrl', 1000)
+        && isNonEmptyString(data.streamUrl, 1000)
+        && isOptionalString(data, 'trailerUrl', 1000)
+        && isOptionalString(data, 'captionsUrl', 1000)
+        && data.downloadAllowed is bool
+        && (!('featured' in data) || data.featured is bool)
+        && (!('viewCount' in data) || data.viewCount is int)
+        && isOptionalString(data, 'rightsId', 128)
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && isOptionalString(data, 'scheduledAt', 64)
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'scheduled', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLyric(data) {
+      return data.keys().hasAll(['id', 'title', 'artistName', 'lyricsText', 'copyAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'songId', 'title', 'artistName', 'albumTitle', 'language', 'lyricsText', 'syncedLines', 'copyAllowed', 'rightsId', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isOptionalString(data, 'songId', 128)
+        && isNonEmptyString(data.title, 200)
+        && isNonEmptyString(data.artistName, 150)
+        && isOptionalString(data, 'albumTitle', 200)
+        && isOptionalString(data, 'language', 16)
+        && isNonEmptyString(data.lyricsText, 25000)
+        && (!('syncedLines' in data) || (data.syncedLines is list && data.syncedLines.size() <= 500 && (data.syncedLines.size() == 0 || data.syncedLines[0] is map)))
+        && data.copyAllowed is bool
+        && isOptionalString(data, 'rightsId', 128)
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'artistOrCreator', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'category', 'artistOrCreator', 'releaseDate', 'durationSec', 'thumbnailUrl', 'streamUrl', 'captionsUrl', 'downloadAllowed', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'viewCount', 'status', 'scheduledAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'description', 2500)
+        && data.category in ['music_video', 'short', 'entertainment', 'educational', 'other']
+        && isNonEmptyString(data.artistOrCreator, 150)
+        && isOptionalString(data, 'releaseDate', 32)
+        && data.durationSec is int && data.durationSec >= 0
+        && isOptionalString(data, 'thumbnailUrl', 1000)
+        && isNonEmptyString(data.streamUrl, 1000)
+        && isOptionalString(data, 'captionsUrl', 1000)
+        && data.downloadAllowed is bool
+        && isOptionalString(data, 'rightsId', 128)
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && (!('viewCount' in data) || data.viewCount is int)
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'scheduled', 'archived']
+        && isOptionalString(data, 'scheduledAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUploadJob(data) {
+      return data.keys().hasAll(['id', 'filename', 'mimeType', 'totalBytes', 'uploadedBytes', 'status', 'uploadedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'filename', 'mimeType', 'totalBytes', 'uploadedBytes', 'storagePath', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'bucketName', 'targetAssetId', 'status', 'uploadedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.filename, 260)
+        && isNonEmptyString(data.mimeType, 120)
+        && data.totalBytes is int && data.totalBytes >= 0
+        && data.uploadedBytes is int && data.uploadedBytes >= 0
+        && isOptionalString(data, 'storagePath', 500)
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && isOptionalString(data, 'bucketName', 128)
+        && isOptionalString(data, 'targetAssetId', 128)
+        && data.status in ['uploading', 'paused', 'completed', 'failed', 'cancelled']
+        && isValidId(data.uploadedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMovieCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'sortOrder', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'sortOrder', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.name, 80)
+        && data.sortOrder is int
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeries(data) {
+      return data.keys().hasAll(['id', 'title', 'genre', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'genre', 'posterUrl', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'description', 2500)
+        && isNonEmptyString(data.genre, 64)
+        && isOptionalString(data, 'posterUrl', 1000)
+        && data.status in ['published', 'draft', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeason(data) {
+      return data.keys().hasAll(['id', 'seriesId', 'seasonNumber', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'seriesId', 'seasonNumber', 'title', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.seriesId)
+        && data.seasonNumber is int && data.seasonNumber >= 1
+        && isOptionalString(data, 'title', 150)
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEpisode(data) {
+      return data.keys().hasAll(['id', 'seriesId', 'seasonId', 'episodeNumber', 'title', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'seriesId', 'seasonId', 'episodeNumber', 'title', 'description', 'durationSec', 'artworkUrl', 'streamUrl', 'captionsUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.seriesId)
+        && isValidId(data.seasonId)
+        && data.episodeNumber is int && data.episodeNumber >= 1
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'description', 1500)
+        && data.durationSec is int && data.durationSec >= 0
+        && isOptionalString(data, 'artworkUrl', 1000)
+        && isNonEmptyString(data.streamUrl, 1000)
+        && isOptionalString(data, 'captionsUrl', 1000)
+        && data.downloadAllowed is bool
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll(['id', 'title', 'author', 'format', 'pagesCount', 'downloadAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'author', 'category', 'format', 'description', 'coverUrl', 'contentUrl', 'pagesCount', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isNonEmptyString(data.author, 150)
+        && isOptionalString(data, 'category', 64)
+        && data.format in ['ebook', 'pdf', 'epub']
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'coverUrl', 1000)
+        && isOptionalString(data, 'contentUrl', 1000)
+        && data.pagesCount is int && data.pagesCount >= 1
+        && data.downloadAllowed is bool
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudiobook(data) {
+      return data.keys().hasAll(['id', 'title', 'author', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'author', 'narrator', 'category', 'durationSec', 'coverUrl', 'streamUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isNonEmptyString(data.author, 150)
+        && isOptionalString(data, 'narrator', 150)
+        && isOptionalString(data, 'category', 64)
+        && data.durationSec is int && data.durationSec >= 0
+        && isOptionalString(data, 'coverUrl', 1000)
+        && isNonEmptyString(data.streamUrl, 1000)
+        && data.downloadAllowed is bool
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPodcast(data) {
+      return data.keys().hasAll(['id', 'title', 'host', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'host', 'category', 'description', 'coverUrl', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 200)
+        && isNonEmptyString(data.host, 150)
+        && isOptionalString(data, 'category', 64)
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'coverUrl', 1000)
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPodcastEpisode(data) {
+      return data.keys().hasAll(['id', 'podcastId', 'title', 'durationSec', 'streamUrl', 'downloadAllowed', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'podcastId', 'title', 'description', 'durationSec', 'streamUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.podcastId)
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'description', 1500)
+        && data.durationSec is int && data.durationSec >= 0
+        && isNonEmptyString(data.streamUrl, 1000)
+        && data.downloadAllowed is bool
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0))
+        && data.status in ['published', 'draft', 'pending', 'unpublished', 'archived']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDownload(data) {
+      return data.keys().hasAll(['id', 'userId', 'mediaId', 'mediaType', 'title', 'progressPct', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mediaId', 'mediaType', 'title', 'quality', 'sizeBytes', 'progressPct', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.mediaId)
+        && data.mediaType in ['song', 'movie', 'video', 'episode', 'audiobook', 'podcast_episode', 'book']
+        && isNonEmptyString(data.title, 200)
+        && isOptionalString(data, 'quality', 32)
+        && (!('sizeBytes' in data) || data.sizeBytes is int)
+        && data.progressPct is int && data.progressPct >= 0 && data.progressPct <= 100
+        && data.status in ['queued', 'downloading', 'paused', 'completed', 'cancelled', 'failed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['id', 'userId', 'mediaId', 'mediaType', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mediaId', 'mediaType', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.mediaId)
+        && data.mediaType in ['song', 'album', 'movie', 'video', 'lyric', 'series', 'book', 'audiobook', 'podcast']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWatchHistory(data) {
+      return data.keys().hasAll(['id', 'userId', 'mediaId', 'mediaType', 'positionSec', 'durationSec', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mediaId', 'mediaType', 'positionSec', 'durationSec', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.mediaId)
+        && data.mediaType in ['movie', 'video', 'episode']
+        && data.positionSec is int && data.positionSec >= 0
+        && data.durationSec is int && data.durationSec >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListeningHistory(data) {
+      return data.keys().hasAll(['id', 'userId', 'mediaId', 'mediaType', 'positionSec', 'durationSec', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mediaId', 'mediaType', 'positionSec', 'durationSec', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.mediaId)
+        && data.mediaType in ['song', 'audiobook', 'podcast_episode']
+        && data.positionSec is int && data.positionSec >= 0
+        && data.durationSec is int && data.durationSec >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReadingProgress(data) {
+      return data.keys().hasAll(['id', 'userId', 'bookId', 'currentPage', 'totalPages', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'bookId', 'currentPage', 'totalPages', 'bookmarks', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.bookId)
+        && data.currentPage is int && data.currentPage >= 1
+        && data.totalPages is int && data.totalPages >= 1
+        && (!('bookmarks' in data) || (data.bookmarks is list && data.bookmarks.size() <= 100 && (data.bookmarks.size() == 0 || data.bookmarks[0] is int)))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['id', 'storagePath', 'mimeType', 'sizeBytes', 'uploadedBy', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'filename', 'storagePath', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'bucketName', 'mimeType', 'sizeBytes', 'uploadedBy', 'status', 'createdAt'])
+        && isValidId(data.id)
+        && isOptionalString(data, 'filename', 260)
+        && isNonEmptyString(data.storagePath, 500)
+        && hasValidCloudinaryFields(data)
+        && isOptionalString(data, 'fileFormat', 32)
+        && isOptionalString(data, 'bucketName', 128)
+        && isNonEmptyString(data.mimeType, 100)
+        && data.sizeBytes is int && data.sizeBytes >= 0
+        && isValidId(data.uploadedBy)
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['id', 'title', 'sortOrder', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'subtitle', 'imageUrl', 'targetRoute', 'sortOrder', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.title, 150)
+        && isOptionalString(data, 'subtitle', 300)
+        && isOptionalString(data, 'imageUrl', 1000)
+        && isOptionalString(data, 'targetRoute', 200)
+        && data.sortOrder is int
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppPage(data) {
+      return data.keys().hasAll(['id', 'slug', 'title', 'visible', 'sortOrder', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'slug', 'title', 'icon', 'visible', 'sortOrder', 'customBody', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.slug, 80)
+        && isNonEmptyString(data.title, 100)
+        && isOptionalString(data, 'icon', 64)
+        && isOptionalString(data, 'customBody', 5000)
+        && data.visible is bool
+        && data.sortOrder is int
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUiConfiguration(data) {
+      return data.keys().hasAll(['id', 'appName', 'accentColor', 'sectionsOrder', 'version', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'appName', 'tagline', 'logoUrl', 'iconUrl', 'accentColor', 'themePreset', 'primaryBgColor', 'surfaceColor', 'fontDisplay', 'fontBody', 'navLayout', 'sectionsOrder', 'hiddenSections', 'homepageCatalogue', 'version', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.appName, 100)
+        && isOptionalString(data, 'tagline', 200)
+        && isOptionalString(data, 'logoUrl', 1000)
+        && isOptionalString(data, 'iconUrl', 1000)
+        && isNonEmptyString(data.accentColor, 32)
+        && isOptionalString(data, 'themePreset', 40)
+        && isOptionalString(data, 'primaryBgColor', 32)
+        && isOptionalString(data, 'surfaceColor', 32)
+        && isOptionalString(data, 'fontDisplay', 64)
+        && isOptionalString(data, 'fontBody', 64)
+        && isOptionalString(data, 'navLayout', 40)
+        && data.sectionsOrder is list && data.sectionsOrder.size() <= 30 && (data.sectionsOrder.size() == 0 || data.sectionsOrder[0] is string)
+        && (!('hiddenSections' in data) || (data.hiddenSections is list && data.hiddenSections.size() <= 30 && (data.hiddenSections.size() == 0 || data.hiddenSections[0] is string)))
+        && (!('homepageCatalogue' in data) || (data.homepageCatalogue is list && data.homepageCatalogue.size() <= 30 && (data.homepageCatalogue.size() == 0 || data.homepageCatalogue[0] is map)))
+        && data.version is int && data.version >= 1
+        && data.status in ['published', 'draft', 'archived']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncOperation(data) {
+      return data.keys().hasAll(['operationId', 'userId', 'entityType', 'entityId', 'action', 'status', 'createdAt'])
+        && data.keys().hasOnly(['operationId', 'userId', 'entityType', 'entityId', 'action', 'status', 'createdAt'])
+        && isValidId(data.operationId)
+        && isValidId(data.userId)
+        && isNonEmptyString(data.entityType, 40)
+        && isValidId(data.entityId)
+        && data.action in ['upsert', 'delete', 'toggle']
+        && data.status in ['pending', 'syncing', 'completed', 'failed', 'conflict']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppSetting(data) {
+      return data.keys().hasAll(['id', 'guestBrowsingEnabled', 'downloadsEnabled', 'maintenanceMode', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'guestBrowsingEnabled', 'downloadsEnabled', 'maintenanceMode', 'maxDownloadLimitPerUser', 'downloadExpirationDays', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && data.guestBrowsingEnabled is bool
+        && data.downloadsEnabled is bool
+        && data.maintenanceMode is bool
+        && (!('maxDownloadLimitPerUser' in data) || data.maxDownloadLimitPerUser is int)
+        && (!('downloadExpirationDays' in data) || data.downloadExpirationDays is int)
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdvertisement(data) {
+      return data.keys().hasAll(['id', 'format', 'placement', 'adUnitId', 'enabled', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'format', 'placement', 'adUnitId', 'title', 'frequencyCap', 'enabled', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && data.format in ['banner', 'native', 'interstitial', 'rewarded']
+        && isNonEmptyString(data.placement, 80)
+        && isNonEmptyString(data.adUnitId, 120)
+        && isOptionalString(data, 'title', 150)
+        && (!('frequencyCap' in data) || data.frequencyCap is int)
+        && data.enabled is bool
+        && data.status in ['published', 'draft']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isNonEmptyString(data.title, 150)
+        && isNonEmptyString(data.message, 500)
+        && data.category in ['release', 'download', 'promotion', 'account']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['id', 'userId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'mediaId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isOptionalString(data, 'mediaId', 128)
+        && isNonEmptyString(data.reason, 120)
+        && isOptionalString(data, 'details', 1500)
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'action', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && isOptionalString(data, 'actorEmail', 254)
+        && isNonEmptyString(data.action, 120)
+        && isOptionalString(data, 'targetCollection', 80)
+        && isOptionalString(data, 'targetId', 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidContentRight(data) {
+      return data.keys().hasAll(['id', 'rightsHolder', 'licenseType', 'streamingAllowed', 'downloadAllowed', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'rightsHolder', 'licenseType', 'territories', 'streamingAllowed', 'downloadAllowed', 'expiresAt', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && isNonEmptyString(data.rightsHolder, 200)
+        && data.licenseType in ['licensed', 'public_domain', 'authorized_upload']
+        && (!('territories' in data) || (data.territories is list && data.territories.size() <= 250 && (data.territories.size() == 0 || data.territories[0] is string)))
+        && data.streamingAllowed is bool
+        && data.downloadAllowed is bool
+        && isOptionalString(data, 'expiresAt', 64)
+        && data.status in ['published', 'revoked']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'status', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'status', 'createdAt'])
+        && isValidId(data.uid)
+        && isNonEmptyString(data.email, 254)
+        && data.role in ['admin', 'super_admin']
+        && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Connection Validation Probe
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // 5. PII-Isolated User Collections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && (incoming().role == 'user' || (isAdmin() && incoming().role == 'admin'))
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'country', 'language', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /public/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.uid == userId;
+        allow create, update: if isValidId(userId) && isValidId(docId) && isOwner(userId) && isValidUserPublic(incoming()) && incoming().uid == request.auth.uid && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) && isOwner(userId) && isValidUser(incoming()) && incoming().uid == request.auth.uid && (incoming().role == 'user' || (isAdmin() && incoming().role == 'admin')) && incoming().status == 'active' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isValidUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (isAdmin() || (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'country', 'language', 'updatedAt'])));
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming()) && incoming().userId == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (isAdmin() || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'bio', 'country', 'timezone', 'updatedAt'])));
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /user_settings/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserSettings(incoming()) && incoming().userId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserSettings(incoming()) && incoming().userId == existing().userId && incoming().updatedAt == request.time && (isAdmin() || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'audioQuality', 'videoQuality', 'downloadQuality', 'wifiOnlyDownloads', 'downloadNetworkMode', 'operatingMode', 'autoplay', 'backgroundPlayback', 'playbackSpeed', 'subtitlesEnabled', 'textScale', 'language', 'notificationsEnabled', 'audioOutput', 'twoFactorEnabled', 'updatedAt'])));
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /sync_operations/{opId} {
+      allow get: if isValidId(opId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(opId) && isVerifiedUser() && isValidSyncOperation(incoming()) && incoming().userId == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if isValidId(opId) && isVerifiedUser() && isValidSyncOperation(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['status'])));
+      allow delete: if isValidId(opId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    // 6. RBAC & Admin Collections (Strictly Super Admin only)
+    match /user_roles/{roleId} {
+      allow get: if isValidId(roleId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(roleId) && isAdmin() && isValidUserRole(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(roleId) && isAdmin();
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isValidId(permissionId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create, update: if isValidId(permissionId) && isAdmin() && isValidPermission(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(permissionId) && isAdmin();
+    }
+
+    match /admin_users/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(adminUid) && isBootstrappedAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isBootstrappedAdmin() && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isBootstrappedAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isStaff();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(logId) && isStaff() && isValidAuditLog(incoming()) && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /media_assets/{assetId} {
+      allow get: if isValidId(assetId) && isEditor();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(assetId) && isEditor() && isValidMediaAsset(incoming()) && incoming().uploadedBy == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if isValidId(assetId) && isEditor() && isValidMediaAsset(incoming()) && incoming().uploadedBy == existing().uploadedBy && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(assetId) && isAdmin();
+    }
+
+    // 7. Publicly Published Catalog & CMS Collections
+    // Editors can upload & edit assigned media/catalog items; Super Admins control system configs, ads, rights, and deletes.
+    match /music_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(categoryId) && isEditor() && isValidMusicCategory(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isEditor() && isValidMusicCategory(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'sortOrder', 'enabled', 'status', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /artists/{artistId} {
+      allow get: if isValidId(artistId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(artistId) && isEditor() && isValidArtist(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(artistId) && isEditor() && isValidArtist(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'genre', 'country', 'bio', 'artworkUrl', 'monthlyListeners', 'status', 'updatedAt']);
+      allow delete: if isValidId(artistId) && isAdmin();
+    }
+
+    match /albums/{albumId} {
+      allow get: if isValidId(albumId) && (
+        (existing().status == 'published' && (!('isPublic' in existing()) || existing().isPublic == true)) ||
+        isOwner(existing().ownerUserId) ||
+        isEditor()
+      );
+      allow list: if (resource.data.status == 'published' && (!('isPublic' in resource.data) || resource.data.isPublic == true)) ||
+        (isVerifiedUser() && resource.data.ownerUserId == request.auth.uid) ||
+        isBootstrappedAdmin();
+      allow create: if isValidId(albumId) && isValidAlbum(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        (isEditor() && exists(/databases/$(database)/documents/artists/$(incoming().artistId))) ||
+        (isVerifiedUser() && incoming().ownerUserId == request.auth.uid)
+      );
+      allow update: if isValidId(albumId) && isValidAlbum(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        (isEditor() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artistId', 'artistName', 'genre', 'releaseYear', 'artworkUrl', 'description', 'isPublic', 'trackIds', 'status', 'updatedAt'])) ||
+        (isOwner(existing().ownerUserId) && incoming().ownerUserId == existing().ownerUserId && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artistName', 'genre', 'releaseYear', 'artworkUrl', 'description', 'isPublic', 'trackIds', 'updatedAt']))
+      );
+      allow delete: if isValidId(albumId) && (isAdmin() || isOwner(existing().ownerUserId));
+    }
+
+    match /songs/{songId} {
+      allow get: if isValidId(songId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(songId) && isEditor() && isValidSong(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(songId) && isEditor() && isValidSong(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artistId', 'artistName', 'albumId', 'albumTitle', 'categoryId', 'genre', 'durationSec', 'streamUrl', 'artworkUrl', 'downloadAllowed', 'featured', 'playCount', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'scheduledAt', 'updatedAt']);
+      allow delete: if isValidId(songId) && isAdmin();
+    }
+
+    match /upload_jobs/{jobId} {
+      allow get: if isValidId(jobId) && isEditor();
+      allow list: if isBootstrappedAdmin() || isEditor();
+      allow create: if isValidId(jobId) && isEditor() && isValidUploadJob(incoming()) && incoming().uploadedBy == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(jobId) && isEditor() && isValidUploadJob(incoming()) && incoming().uploadedBy == existing().uploadedBy && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(jobId) && isAdmin();
+    }
+
+    match /movies/{movieId} {
+      allow get: if isValidId(movieId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(movieId) && isEditor() && isValidMovie(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(movieId) && isEditor() && isValidMovie(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'categoryId', 'genre', 'releaseYear', 'releaseDate', 'cast', 'directors', 'ageRating', 'durationSec', 'posterUrl', 'streamUrl', 'trailerUrl', 'captionsUrl', 'downloadAllowed', 'featured', 'viewCount', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'scheduledAt', 'updatedAt']);
+      allow delete: if isValidId(movieId) && isAdmin();
+    }
+
+    match /lyrics/{lyricId} {
+      allow get: if isValidId(lyricId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(lyricId) && isEditor() && isValidLyric(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(lyricId) && isEditor() && isValidLyric(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['songId', 'title', 'artistName', 'albumTitle', 'language', 'lyricsText', 'syncedLines', 'copyAllowed', 'rightsId', 'status', 'updatedAt']);
+      allow delete: if isValidId(lyricId) && isAdmin();
+    }
+
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(videoId) && isEditor() && isValidVideo(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(videoId) && isEditor() && isValidVideo(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'artistOrCreator', 'releaseDate', 'durationSec', 'thumbnailUrl', 'streamUrl', 'captionsUrl', 'downloadAllowed', 'rightsId', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'viewCount', 'status', 'scheduledAt', 'updatedAt']);
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    match /movie_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(categoryId) && isEditor() && isValidMovieCategory(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /series/{seriesId} {
+      allow get: if isValidId(seriesId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(seriesId) && isEditor() && isValidSeries(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(seriesId) && isEditor() && isValidSeries(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'genre', 'posterUrl', 'status', 'updatedAt']);
+      allow delete: if isValidId(seriesId) && isAdmin();
+    }
+
+    match /seasons/{seasonId} {
+      allow get: if isValidId(seasonId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(seasonId) && isEditor() && isValidSeason(incoming()) && exists(/databases/$(database)/documents/series/$(incoming().seriesId)) && incoming().updatedAt == request.time;
+      allow update: if isValidId(seasonId) && isEditor() && isValidSeason(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['seriesId', 'seasonNumber', 'title', 'status', 'updatedAt']);
+      allow delete: if isValidId(seasonId) && isAdmin();
+    }
+
+    match /episodes/{episodeId} {
+      allow get: if isValidId(episodeId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(episodeId) && isEditor() && isValidEpisode(incoming()) && exists(/databases/$(database)/documents/series/$(incoming().seriesId)) && incoming().updatedAt == request.time;
+      allow update: if isValidId(episodeId) && isEditor() && isValidEpisode(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['seriesId', 'seasonId', 'episodeNumber', 'title', 'description', 'durationSec', 'artworkUrl', 'streamUrl', 'captionsUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt']);
+      allow delete: if isValidId(episodeId) && isAdmin();
+    }
+
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(bookId) && isEditor() && isValidBook(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isEditor() && isValidBook(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'category', 'format', 'description', 'coverUrl', 'contentUrl', 'pagesCount', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt']);
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    match /audiobooks/{audiobookId} {
+      allow get: if isValidId(audiobookId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(audiobookId) && isEditor() && isValidAudiobook(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(audiobookId) && isEditor() && isValidAudiobook(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'narrator', 'category', 'durationSec', 'coverUrl', 'streamUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt']);
+      allow delete: if isValidId(audiobookId) && isAdmin();
+    }
+
+    match /podcasts/{podcastId} {
+      allow get: if isValidId(podcastId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(podcastId) && isEditor() && isValidPodcast(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(podcastId) && isEditor() && isValidPodcast(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'host', 'category', 'description', 'coverUrl', 'status', 'updatedAt']);
+      allow delete: if isValidId(podcastId) && isAdmin();
+    }
+
+    match /podcast_episodes/{episodeId} {
+      allow get: if isValidId(episodeId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create: if isValidId(episodeId) && isEditor() && isValidPodcastEpisode(incoming()) && exists(/databases/$(database)/documents/podcasts/$(incoming().podcastId)) && incoming().updatedAt == request.time;
+      allow update: if isValidId(episodeId) && isEditor() && isValidPodcastEpisode(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['podcastId', 'title', 'description', 'durationSec', 'streamUrl', 'downloadAllowed', 'storageProvider', 'storageKey', 'cloudinaryPublicId', 'cloudinaryResourceType', 'cloudinaryDeliveryType', 'cloudinaryVersion', 'cloudinaryFolder', 'fileFormat', 'fileSizeBytes', 'status', 'updatedAt']);
+      allow delete: if isValidId(episodeId) && isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().status == 'published' || isEditor());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(bannerId) && isEditor() && isValidBanner(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(bannerId) && isAdmin();
+    }
+
+    // Super Admin only: navigation pages, UI theme/layout, system settings, ads, licensing
+    match /app_pages/{pageId} {
+      allow get: if isValidId(pageId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(pageId) && isAdmin() && isValidAppPage(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(pageId) && isAdmin();
+    }
+
+    match /ui_configuration/{configId} {
+      allow get: if isValidId(configId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(configId) && isAdmin() && isValidUiConfiguration(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidAppSetting(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /advertisements/{adId} {
+      allow get: if isValidId(adId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(adId) && isAdmin() && isValidAdvertisement(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /content_rights/{rightsId} {
+      allow get: if isValidId(rightsId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isBootstrappedAdmin();
+      allow create, update: if isValidId(rightsId) && isAdmin() && isValidContentRight(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(rightsId) && isAdmin();
+    }
+
+    // 8. User-Owned Collections & Moderator Report Queue
+    match /playlists/{playlistId} {
+      allow get: if isValidId(playlistId) && (existing().isPublic == true || isOwner(existing().userId) || isAdmin());
+      allow list: if (isVerifiedUser() && resource.data.userId == request.auth.uid) || resource.data.isPublic == true;
+      allow create: if isValidId(playlistId) && isVerifiedUser() && isValidPlaylist(incoming()) && incoming().userId == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(playlistId) && isVerifiedUser() && isValidPlaylist(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'coverUrl', 'isPublic', 'updatedAt'])));
+      allow delete: if isValidId(playlistId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /playlist_items/{itemId} {
+      allow get: if isValidId(itemId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(itemId) && isVerifiedUser() && isValidPlaylistItem(incoming()) && incoming().userId == request.auth.uid && get(/databases/$(database)/documents/playlists/$(incoming().playlistId)).data.userId == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if isValidId(itemId) && isVerifiedUser() && isValidPlaylistItem(incoming()) && incoming().userId == existing().userId && incoming().playlistId == existing().playlistId && incoming().createdAt == existing().createdAt && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['position'])));
+      allow delete: if isValidId(itemId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /downloads/{downloadId} {
+      allow get: if isValidId(downloadId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(downloadId) && isVerifiedUser() && isValidDownload(incoming()) && incoming().userId == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(downloadId) && isVerifiedUser() && isValidDownload(incoming()) && incoming().userId == existing().userId && incoming().mediaId == existing().mediaId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['progressPct', 'status', 'sizeBytes', 'updatedAt'])));
+      allow delete: if isValidId(downloadId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /favorites/{favoriteId} {
+      allow get: if isValidId(favoriteId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(favoriteId) && isVerifiedUser() && isValidFavorite(incoming()) && incoming().userId == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(favoriteId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /watch_history/{historyId} {
+      allow get: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(historyId) && isVerifiedUser() && isValidWatchHistory(incoming()) && incoming().userId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isValidId(historyId) && isVerifiedUser() && isValidWatchHistory(incoming()) && incoming().userId == existing().userId && incoming().mediaId == existing().mediaId && incoming().updatedAt == request.time && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['positionSec', 'durationSec', 'updatedAt'])));
+      allow delete: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /listening_history/{historyId} {
+      allow get: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(historyId) && isVerifiedUser() && isValidListeningHistory(incoming()) && incoming().userId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isValidId(historyId) && isVerifiedUser() && isValidListeningHistory(incoming()) && incoming().userId == existing().userId && incoming().mediaId == existing().mediaId && incoming().updatedAt == request.time && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['positionSec', 'durationSec', 'updatedAt'])));
+      allow delete: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /reading_progress/{progressId} {
+      allow get: if isValidId(progressId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming()) && incoming().userId == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming()) && incoming().userId == existing().userId && incoming().bookId == existing().bookId && incoming().updatedAt == request.time && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['currentPage', 'totalPages', 'bookmarks', 'updatedAt'])));
+      allow delete: if isValidId(progressId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isVerifiedUser() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isVerifiedUser() && isValidNotification(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (isAdmin() || (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly(['read'])));
+      allow delete: if isValidId(notificationId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().userId) || isModerator());
+      allow list: if (isVerifiedUser() && resource.data.userId == request.auth.uid) || isBootstrappedAdmin();
+      allow create: if isValidId(reportId) && isVerifiedUser() && isValidReport(incoming()) && incoming().userId == request.auth.uid && incoming().status == 'open' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && isVerifiedUser() && isValidReport(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (isModerator() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        (isOwner(existing().userId) && existing().status == 'open' && incoming().status == 'open' && incoming().diff(existing()).affectedKeys().hasOnly(['details', 'updatedAt']))
+      );
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,1673 @@
+{
+  "users": [
+    {
+      "uid": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "email": "pamzpromax@gmail.com",
+      "displayName": "pamz promax",
+      "photoUrl": "https://lh3.googleusercontent.com/a/ACg8ocJJxQq98JFDb5Rq3nbTYI9rKqRT2dzEv6qF3dFwnCxNu5sI9w=s96-c",
+      "role": "admin",
+      "status": "active",
+      "country": "GLOBAL",
+      "language": "en",
+      "authProvider": "google",
+      "createdAt": "2026-12-04T11:12:28.240Z",
+      "updatedAt": "2026-12-04T11:23:23.971Z"
+    }
+  ],
+  "user_profiles": [
+    {
+      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "displayName": "pamz promax",
+      "email": "pamzpromax@gmail.com",
+      "avatarUrl": "https://lh3.googleusercontent.com/a/ACg8ocJJxQq98JFDb5Rq3nbTYI9rKqRT2dzEv6qF3dFwnCxNu5sI9w=s96-c",
+      "bio": "Music, Cinema & Digital Library Enthusiast",
+      "country": "GLOBAL",
+      "timezone": "UTC",
+      "createdAt": "2026-12-04T11:12:28.240Z",
+      "updatedAt": "2026-12-04T11:12:28.240Z"
+    }
+  ],
+  "user_settings": [
+    {
+      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "theme": "dark",
+      "audioQuality": "high",
+      "videoQuality": "720p",
+      "downloadQuality": "high",
+      "wifiOnlyDownloads": true,
+      "autoplay": true,
+      "backgroundPlayback": true,
+      "playbackSpeed": 1,
+      "subtitlesEnabled": true,
+      "textScale": "md",
+      "language": "en",
+      "notificationsEnabled": true,
+      "audioOutput": "speaker",
+      "twoFactorEnabled": false,
+      "updatedAt": "2026-12-04T11:12:28.240Z"
+    }
+  ],
+  "user_roles": [
+    {
+      "roleId": "admin",
+      "name": "Administrator",
+      "description": "Full CMS, RBAC, UI Designer, and System Control.",
+      "permissionKeys": [
+        "cms:write",
+        "users:manage",
+        "ads:manage",
+        "rights:manage",
+        "system:backup"
+      ],
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "roleId": "editor",
+      "name": "Content Editor",
+      "description": "Upload and schedule music, movies, series, and books.",
+      "permissionKeys": [
+        "cms:write",
+        "rights:view"
+      ],
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "roleId": "moderator",
+      "name": "Trust & Safety Moderator",
+      "description": "Review copyright takedowns and user reports.",
+      "permissionKeys": [
+        "reports:moderate"
+      ],
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "roleId": "user",
+      "name": "Listener & Reader",
+      "description": "Stream, read, manage playlists, and authorized downloads.",
+      "permissionKeys": [
+        "media:stream",
+        "media:download"
+      ],
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "permissions": [
+    {
+      "key": "cms:write",
+      "label": "Manage Catalog & Pages",
+      "scope": "admin",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "key": "users:manage",
+      "label": "Manage Users & Roles",
+      "scope": "admin",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "key": "ads:manage",
+      "label": "Manage AdMob & Banners",
+      "scope": "admin",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "key": "rights:manage",
+      "label": "Manage Licensing & Copyright",
+      "scope": "admin",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "key": "reports:moderate",
+      "label": "Moderate Reports & Takedowns",
+      "scope": "moderator",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "key": "system:backup",
+      "label": "Backup & Maintenance Mode",
+      "scope": "admin",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "artists": [
+    {
+      "id": "artist_kato_ensemble",
+      "name": "Kato Brass Ensemble",
+      "genre": "Afro-Jazz",
+      "country": "Uganda",
+      "bio": "Kampala-based contemporary brass and percussion collective blending East African polyrhythms with analog horn arrangements.",
+      "artworkUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "monthlyListeners": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "artist_amara_sol",
+      "name": "Amara Sol",
+      "genre": "Soul & Acoustic",
+      "country": "Kenya",
+      "bio": "Warm acoustic guitar textures and multi-layered vocal harmonies recorded live across Nairobi and London.",
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "monthlyListeners": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "artist_soren_lind",
+      "name": "Soren Lindqvist",
+      "genre": "Neo-Classical",
+      "country": "Sweden",
+      "bio": "Minimalist grand piano and felt-hammer string compositions crafted for deep focus and evening listening.",
+      "artworkUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "monthlyListeners": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "artist_nile_pulse",
+      "name": "Nile Pulse Collective",
+      "genre": "Afrobeats",
+      "country": "Ghana",
+      "bio": "Sun-drenched rhythmic electronics, talking drums, and melodic guitar hooks from Accra.",
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "monthlyListeners": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "music_categories": [
+    {
+      "id": "mcat_international",
+      "name": "International",
+      "description": "Global releases and acoustic fusion",
+      "sortOrder": 1,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_local",
+      "name": "Local",
+      "description": "Regional talent and indigenous rhythms",
+      "sortOrder": 2,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_gospel",
+      "name": "Gospel",
+      "description": "Uplifting spiritual & choral productions",
+      "sortOrder": 3,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_hiphop",
+      "name": "Hip-hop",
+      "description": "Lyrical flow, beats, and contemporary rap",
+      "sortOrder": 4,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_rnb",
+      "name": "R&B",
+      "description": "Smooth soul, neo-soul, and vocal harmonies",
+      "sortOrder": 5,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_afrobeats",
+      "name": "Afrobeats",
+      "description": "West & East African modern dance grooves",
+      "sortOrder": 6,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_dancehall",
+      "name": "Dancehall",
+      "description": "High-energy Caribbean & Afro-dancehall",
+      "sortOrder": 7,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "mcat_traditional",
+      "name": "Traditional",
+      "description": "Heritage instruments, brass, and folk",
+      "sortOrder": 8,
+      "enabled": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "albums": [
+    {
+      "id": "album_golden_horizon",
+      "title": "Golden Horizon Sessions",
+      "artistId": "artist_amara_sol",
+      "artistName": "Amara Sol",
+      "genre": "Soul & Acoustic",
+      "releaseYear": 2026,
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "album_midnight_echoes",
+      "title": "Midnight Echoes in Brass",
+      "artistId": "artist_kato_ensemble",
+      "artistName": "Kato Brass Ensemble",
+      "genre": "Afro-Jazz",
+      "releaseYear": 2026,
+      "artworkUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "album_glass_symphony",
+      "title": "Nocturne for Strings",
+      "artistId": "artist_soren_lind",
+      "artistName": "Soren Lindqvist",
+      "genre": "Neo-Classical",
+      "releaseYear": 2025,
+      "artworkUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "songs": [
+    {
+      "id": "song_golden_horizon",
+      "title": "Golden Horizon",
+      "artistId": "artist_amara_sol",
+      "artistName": "Amara Sol",
+      "albumId": "album_golden_horizon",
+      "albumTitle": "Golden Horizon Sessions",
+      "genre": "Soul & Acoustic",
+      "durationSec": 28,
+      "streamUrl": "/api/media/audio/song_golden_horizon.wav",
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "downloadAllowed": true,
+      "featured": true,
+      "playCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "song_midnight_brass",
+      "title": "Midnight Brass Prelude",
+      "artistId": "artist_kato_ensemble",
+      "artistName": "Kato Brass Ensemble",
+      "albumId": "album_midnight_echoes",
+      "albumTitle": "Midnight Echoes in Brass",
+      "genre": "Afro-Jazz",
+      "durationSec": 32,
+      "streamUrl": "/api/media/audio/song_midnight_brass.wav",
+      "artworkUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "downloadAllowed": true,
+      "featured": true,
+      "playCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "song_kampala_dawn",
+      "title": "Kampala Dawn",
+      "artistId": "artist_kato_ensemble",
+      "artistName": "Kato Brass Ensemble",
+      "albumId": "album_midnight_echoes",
+      "albumTitle": "Midnight Echoes in Brass",
+      "genre": "Afro-Jazz",
+      "durationSec": 26,
+      "streamUrl": "/api/media/audio/song_kampala_dawn.wav",
+      "artworkUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "downloadAllowed": true,
+      "featured": false,
+      "playCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "song_velvet_nocturne",
+      "title": "Velvet Nocturne",
+      "artistId": "artist_soren_lind",
+      "artistName": "Soren Lindqvist",
+      "albumId": "album_glass_symphony",
+      "albumTitle": "Nocturne for Strings",
+      "genre": "Neo-Classical",
+      "durationSec": 30,
+      "streamUrl": "/api/media/audio/song_velvet_nocturne.wav",
+      "artworkUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "downloadAllowed": true,
+      "featured": true,
+      "playCount": 0,
+      "rightsId": "rights_public_archive",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "song_accra_pulse",
+      "title": "Accra Electric",
+      "artistId": "artist_nile_pulse",
+      "artistName": "Nile Pulse Collective",
+      "albumId": "album_golden_horizon",
+      "albumTitle": "Golden Horizon Sessions",
+      "genre": "Afrobeats",
+      "durationSec": 24,
+      "streamUrl": "/api/media/audio/song_accra_pulse.wav",
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "downloadAllowed": true,
+      "featured": true,
+      "playCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "song_savannah_rain",
+      "title": "Savannah Rain",
+      "artistId": "artist_amara_sol",
+      "artistName": "Amara Sol",
+      "albumId": "album_golden_horizon",
+      "albumTitle": "Golden Horizon Sessions",
+      "genre": "Soul & Acoustic",
+      "durationSec": 27,
+      "streamUrl": "/api/media/audio/song_savannah_rain.wav",
+      "artworkUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "downloadAllowed": false,
+      "featured": false,
+      "playCount": 0,
+      "rightsId": "rights_cinema_licensed",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "lyrics": [
+    {
+      "id": "lyric_golden_horizon",
+      "songId": "song_golden_horizon",
+      "title": "Golden Horizon",
+      "artistName": "Amara Sol",
+      "albumTitle": "Golden Horizon Sessions",
+      "language": "en",
+      "lyricsText": "[Verse 1]\nWarm light breaks across the quiet shore,\nAmber dust settles on the open door.\nStrings wake softly in the morning air,\nEvery echo carries stories shared.\n\n[Chorus]\nRise with the golden horizon,\nHear the valley breathe in silver and gold.\nThrough every mile we walk together,\nThe song we carry never grows old.\n\n[Verse 2]\nFootsteps rhythm on the timber floor,\nVoices lifting higher than before.",
+      "syncedLines": [
+        {
+          "timeSec": 0,
+          "text": "Warm light breaks across the quiet shore,"
+        },
+        {
+          "timeSec": 5,
+          "text": "Amber dust settles on the open door."
+        },
+        {
+          "timeSec": 10,
+          "text": "Strings wake softly in the morning air,"
+        },
+        {
+          "timeSec": 15,
+          "text": "Rise with the golden horizon,"
+        },
+        {
+          "timeSec": 21,
+          "text": "Hear the valley breathe in silver and gold."
+        }
+      ],
+      "copyAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "lyric_midnight_brass",
+      "songId": "song_midnight_brass",
+      "title": "Midnight Brass Prelude",
+      "artistName": "Kato Brass Ensemble",
+      "albumTitle": "Midnight Echoes in Brass",
+      "language": "en",
+      "lyricsText": "[Intro — Spoken Cadence]\nFrom Kampala courtyards to the midnight avenue,\nEvery horn speaks a language old and new.\n\n[Refrain]\nBrass in the moonlight, rhythm in the stone,\nWhen the drums answer, nobody walks alone.\nHold the note steady till the stars align,\nEvery polyrhythm keeps the night alive.",
+      "syncedLines": [
+        {
+          "timeSec": 0,
+          "text": "From Kampala courtyards to the midnight avenue,"
+        },
+        {
+          "timeSec": 6,
+          "text": "Every horn speaks a language old and new."
+        },
+        {
+          "timeSec": 12,
+          "text": "Brass in the moonlight, rhythm in the stone,"
+        },
+        {
+          "timeSec": 18,
+          "text": "When the drums answer, nobody walks alone."
+        },
+        {
+          "timeSec": 25,
+          "text": "Hold the note steady till the stars align."
+        }
+      ],
+      "copyAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "lyric_accra_pulse",
+      "songId": "song_accra_pulse",
+      "title": "Accra Electric",
+      "artistName": "Nile Pulse Collective",
+      "albumTitle": "Golden Horizon Sessions",
+      "language": "en",
+      "lyricsText": "[Hook]\nNeon lanterns over Jamestown bay,\nTalking drums leading the night away.\nStep in time to the electric breeze,\nOcean shimmer through the coastal trees.\n\n[Bridge]\nHands up high under Atlantic skies,\nEvery melody refuses to compromise.",
+      "copyAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "lyric_savannah_rain",
+      "songId": "song_savannah_rain",
+      "title": "Savannah Rain",
+      "artistName": "Amara Sol",
+      "albumTitle": "Golden Horizon Sessions",
+      "language": "en",
+      "lyricsText": "[Verse]\nFirst cool droplets on acacia leaves,\nSilver thunder weaving through the evening.\nWait for the harvest under open skies,\nLicensed lyric edition — reading view only.",
+      "copyAllowed": false,
+      "rightsId": "rights_cinema_licensed",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "playlists": [],
+  "playlist_items": [],
+  "movies": [
+    {
+      "id": "movie_crown_of_light",
+      "title": "The Crown of Light",
+      "description": "An architect travels across arid sandstone valleys to restore an ancient acoustic amphitheater before the equinox, uncovering letters from the generations who built it.",
+      "categoryId": "cat_drama",
+      "genre": "Drama",
+      "releaseYear": 2026,
+      "durationSec": 18,
+      "posterUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "streamUrl": "/api/media/video/movie_crown_of_light.mp4",
+      "trailerUrl": "/api/media/video/trailer_crown_of_light.mp4",
+      "captionsUrl": "/api/media/captions/movie_crown_of_light.vtt",
+      "downloadAllowed": true,
+      "featured": true,
+      "viewCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "movie_echoes_of_victoria",
+      "title": "Echoes of Lake Victoria",
+      "description": "A feature documentary celebrating East African boat builders, traditional harpists, and sustainable lakefront communities.",
+      "categoryId": "cat_doc",
+      "genre": "Documentary",
+      "releaseYear": 2026,
+      "durationSec": 16,
+      "posterUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "streamUrl": "/api/media/video/movie_echoes_of_victoria.mp4",
+      "trailerUrl": "/api/media/video/movie_echoes_of_victoria.mp4",
+      "captionsUrl": "/api/media/captions/movie_echoes_of_victoria.vtt",
+      "downloadAllowed": true,
+      "featured": true,
+      "viewCount": 0,
+      "rightsId": "rights_public_archive",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "movie_obsidian_meridian",
+      "title": "Obsidian Meridian",
+      "description": "When deep-space acoustic telescopes pick up a harmonic cadence from an uncharted exoplanet, a linguistic team races to decode its structure.",
+      "categoryId": "cat_scifi",
+      "genre": "Sci-Fi & Mystery",
+      "releaseYear": 2025,
+      "durationSec": 18,
+      "posterUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "streamUrl": "/api/media/video/movie_obsidian_meridian.mp4",
+      "captionsUrl": "/api/media/captions/movie_obsidian_meridian.vtt",
+      "downloadAllowed": false,
+      "featured": false,
+      "viewCount": 0,
+      "rightsId": "rights_cinema_licensed",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "movie_brass_atelier",
+      "title": "The Brass Atelier",
+      "description": "Inside a century-old workshop where master luthiers and horn crafters shape raw brass into concert instruments.",
+      "categoryId": "cat_world",
+      "genre": "World Cinema",
+      "releaseYear": 2025,
+      "durationSec": 15,
+      "posterUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "streamUrl": "/api/media/video/movie_brass_atelier.mp4",
+      "captionsUrl": "/api/media/captions/movie_brass_atelier.vtt",
+      "downloadAllowed": true,
+      "featured": false,
+      "viewCount": 0,
+      "rightsId": "rights_pamz_original",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "movie_categories": [
+    {
+      "id": "cat_drama",
+      "name": "Drama",
+      "sortOrder": 1,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "cat_doc",
+      "name": "Documentary",
+      "sortOrder": 2,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "cat_scifi",
+      "name": "Sci-Fi & Mystery",
+      "sortOrder": 3,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "cat_world",
+      "name": "World Cinema",
+      "sortOrder": 4,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "cat_classics",
+      "name": "Restored Classics",
+      "sortOrder": 5,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "videos": [
+    {
+      "id": "video_golden_horizon_mv",
+      "title": "Golden Horizon (Official Studio Performance)",
+      "description": "Live one-take acoustic music video recorded at dusk with warm tungsten lighting and vocal harmonies.",
+      "category": "music_video",
+      "artistOrCreator": "Amara Sol",
+      "releaseDate": "2026-04-12",
+      "durationSec": 18,
+      "thumbnailUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "streamUrl": "/api/media/video/movie_crown_of_light.mp4",
+      "captionsUrl": "/api/media/captions/movie_crown_of_light.vtt",
+      "downloadAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "viewCount": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "video_brass_session_mv",
+      "title": "Midnight Brass Prelude (Live Street Session)",
+      "description": "Full horn section and percussion showcase captured live in Kampala.",
+      "category": "music_video",
+      "artistOrCreator": "Kato Brass Ensemble",
+      "releaseDate": "2026-05-03",
+      "durationSec": 15,
+      "thumbnailUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "streamUrl": "/api/media/video/movie_brass_atelier.mp4",
+      "captionsUrl": "/api/media/captions/movie_brass_atelier.vtt",
+      "downloadAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "viewCount": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "video_lake_short",
+      "title": "Dawn on Lake Victoria — 60s Visual Poem",
+      "description": "Short atmospheric film capturing fishermen, wooden canoes, and dawn chorus.",
+      "category": "short",
+      "artistOrCreator": "PAMZ Visual Shorts",
+      "releaseDate": "2026-06-01",
+      "durationSec": 16,
+      "thumbnailUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "streamUrl": "/api/media/video/movie_echoes_of_victoria.mp4",
+      "captionsUrl": "/api/media/captions/movie_echoes_of_victoria.vtt",
+      "downloadAllowed": true,
+      "rightsId": "rights_public_archive",
+      "viewCount": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "video_acoustic_craft_edu",
+      "title": "How Ribbon Microphones Capture Warmth",
+      "description": "Educational breakdown of polar patterns, figure-8 room rejection, and acoustic placement for creators.",
+      "category": "educational",
+      "artistOrCreator": "PAMZ Sound Academy",
+      "releaseDate": "2026-06-18",
+      "durationSec": 14,
+      "thumbnailUrl": "/src/assets/images/book_archive_codex_1796380504923.jpg",
+      "streamUrl": "/api/media/video/ep_sb_1_1.mp4",
+      "captionsUrl": "/api/media/captions/ep_sb_1_1.vtt",
+      "downloadAllowed": true,
+      "rightsId": "rights_pamz_original",
+      "viewCount": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "video_studio_backstage_ent",
+      "title": "Backstage at Horizon Sessions",
+      "description": "Entertainment featurette following arrangers, vocalists, and sound engineers during album week.",
+      "category": "entertainment",
+      "artistOrCreator": "PAMZ Originals",
+      "releaseDate": "2026-07-04",
+      "durationSec": 15,
+      "thumbnailUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "streamUrl": "/api/media/video/ep_sb_1_2.mp4",
+      "captionsUrl": "/api/media/captions/ep_sb_1_2.vtt",
+      "downloadAllowed": false,
+      "rightsId": "rights_cinema_licensed",
+      "viewCount": 0,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "series": [
+    {
+      "id": "series_sound_builders",
+      "title": "Sound Builders",
+      "description": "Documentary anthology exploring iconic recording rooms, analog consoles, and musical pioneers across four continents.",
+      "genre": "Documentary",
+      "posterUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "series_horizon_chronicles",
+      "title": "Horizon Chronicles",
+      "description": "Episodic drama following journalists, archivists, and musicians preserving endangered oral histories.",
+      "genre": "Drama",
+      "posterUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "seasons": [
+    {
+      "id": "season_sb_1",
+      "seriesId": "series_sound_builders",
+      "seasonNumber": 1,
+      "title": "Season 1: Analog Roots",
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "season_hc_1",
+      "seriesId": "series_horizon_chronicles",
+      "seasonNumber": 1,
+      "title": "Season 1: The Archive",
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "episodes": [
+    {
+      "id": "ep_sb_1_1",
+      "seriesId": "series_sound_builders",
+      "seasonId": "season_sb_1",
+      "episodeNumber": 1,
+      "title": "The Ribbon Microphone",
+      "description": "How warm magnetic ribbons shaped golden-era studio recordings.",
+      "durationSec": 14,
+      "artworkUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "streamUrl": "/api/media/video/ep_sb_1_1.mp4",
+      "captionsUrl": "/api/media/captions/ep_sb_1_1.vtt",
+      "downloadAllowed": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "ep_sb_1_2",
+      "seriesId": "series_sound_builders",
+      "seasonId": "season_sb_1",
+      "episodeNumber": 2,
+      "title": "Tape Saturation & Room Tone",
+      "description": "Engineers reveal why acoustic stone chambers remain irreplaceable.",
+      "durationSec": 15,
+      "artworkUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "streamUrl": "/api/media/video/ep_sb_1_2.mp4",
+      "captionsUrl": "/api/media/captions/ep_sb_1_2.vtt",
+      "downloadAllowed": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "ep_hc_1_1",
+      "seriesId": "series_horizon_chronicles",
+      "seasonId": "season_hc_1",
+      "episodeNumber": 1,
+      "title": "Letters from the Vault",
+      "description": "A forgotten reel of magnetic tape surfaces inside a Kampala library.",
+      "durationSec": 16,
+      "artworkUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "streamUrl": "/api/media/video/ep_hc_1_1.mp4",
+      "captionsUrl": "/api/media/captions/ep_hc_1_1.vtt",
+      "downloadAllowed": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "books": [
+    {
+      "id": "book_codex_harmony",
+      "title": "The Codex of Harmonic Architecture",
+      "author": "Dr. Elena K. Nsubuga",
+      "category": "Music & Culture",
+      "format": "epub",
+      "description": "An illustrated exploration of how stone amphitheaters, cathedrals, and wooden halls amplify human voice and brass resonance.",
+      "coverUrl": "/src/assets/images/book_archive_codex_1796380504923.jpg",
+      "contentUrl": "/api/downloads/file/book/book_codex_harmony",
+      "pagesCount": 4,
+      "chapters": [
+        {
+          "title": "Chapter 1: Resonance in Stone and Timber",
+          "content": "Every great listening space begins long before a single note is played. Ancient builders understood that geometry is itself an instrument: curved limestone walls gather a whisper and carry it across seventy rows without electricity or amplification. When we step into a quiet hall, we hear the room breathing before the first bow touches the string."
+        },
+        {
+          "title": "Chapter 2: The Golden Ratio of Acoustic Decay",
+          "content": "Reverberation is memory suspended in air. Too short, and music sounds dry and brittle; too long, and polyrhythms blur into fog. Across East African royal courts and Mediterranean amphitheaters, master builders balanced open-air horizons with sculpted wooden reflectors to achieve an effortless 1.8-second bloom."
+        },
+        {
+          "title": "Chapter 3: Preserving Oral & Analog Archives",
+          "content": "To digitize a rare field recording is not to replace its warmth, but to carry it safely across centuries. Modern archival engineering pairs lossless spectral preservation with accessible global distribution so scholars and listeners anywhere on Earth can study our shared sonic heritage."
+        },
+        {
+          "title": "Chapter 4: Listening as a Civic Art",
+          "content": "In an era of fragmented attention, deep listening remains a radical act of community. Whether gathering inside a grand screening room or reading quietly with headphones on a morning commute, curated libraries anchor culture and spark new creation."
+        }
+      ],
+      "downloadAllowed": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "book_cinema_light",
+      "title": "Chiaroscuro & Motion: A Cinematography Manual",
+      "author": "Mateo Alvarez",
+      "category": "Film & Visual Arts",
+      "format": "pdf",
+      "description": "Practical field guide to natural window lighting, anamorphic framing, and warm tungsten color grading for independent filmmakers.",
+      "coverUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "contentUrl": "/api/downloads/file/book/book_cinema_light",
+      "pagesCount": 3,
+      "chapters": [
+        {
+          "title": "Part I: Sculpting Darkness Before Adding Light",
+          "content": "Great cinematography begins with negative fill. Before switching on a single lamp, ask where shadow belongs in the frame. Contrast gives faces sculptural depth and directs the viewer’s eye with quiet authority."
+        },
+        {
+          "title": "Part II: Golden Hour & Practical Tungsten",
+          "content": "Warm amber tones against cool slate twilight create natural emotional tension without heavy post-production tricks. A single practical tungsten bulb motivated by a desk lamp or archway often carries more truth than an entire rigging truck."
+        },
+        {
+          "title": "Part III: Sound Design as Half the Image",
+          "content": "A wide desert shot feels vast only when room tone, wind over gravel, and distant footsteps anchor the viewer inside the frame. Visual rhythm and sonic texture are inseparable partners."
+        }
+      ],
+      "downloadAllowed": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "book_public_symphonies",
+      "title": "World Folk Melodies & Modal Scales",
+      "author": "Prof. Samuel Okello",
+      "category": "Reference",
+      "format": "ebook",
+      "description": "Public-domain anthology analyzing pentatonic, heptatonic, and modal harmonic traditions across Africa, Asia, and Europe.",
+      "coverUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "contentUrl": "/api/downloads/file/book/book_public_symphonies",
+      "pagesCount": 3,
+      "chapters": [
+        {
+          "title": "Section 1: The Pentatonic Bridge",
+          "content": "Across continents separated by oceans, five-note scales appear independently as humanity’s shared melodic alphabet. From kora strings in West Africa to highland flutes and Appalachian ballads, pentatonic intervals invite improvisation without dissonance."
+        },
+        {
+          "title": "Section 2: Polyrhythm & Call-and-Response",
+          "content": "Where Western classical notation emphasizes vertical harmonic blocks, African ensemble traditions weave interlocking rhythmic timelines. Three against two becomes not a mathematical puzzle, but a physical dance between lead and chorus."
+        },
+        {
+          "title": "Section 3: Open-Source Ethnomusicology",
+          "content": "By publishing transcriptions and annotated audio guides under open educational rights, musicians everywhere can learn directly from historical masters while crediting regional lineages accurately."
+        }
+      ],
+      "downloadAllowed": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "audiobooks": [
+    {
+      "id": "audiobook_codex_narration",
+      "title": "The Codex of Harmonic Architecture (Unabridged)",
+      "author": "Dr. Elena K. Nsubuga",
+      "narrator": "David Mugisha",
+      "category": "Music & Culture",
+      "durationSec": 34,
+      "coverUrl": "/src/assets/images/book_archive_codex_1796380504923.jpg",
+      "streamUrl": "/api/media/audio/audiobook_codex_narration.wav",
+      "downloadAllowed": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "audiobook_letters_meridian",
+      "title": "Letters from the Meridian",
+      "author": "Clara Vance",
+      "narrator": "Amara Sol",
+      "category": "Fiction",
+      "durationSec": 29,
+      "coverUrl": "/src/assets/images/movie_crown_of_light_1796380503776.jpg",
+      "streamUrl": "/api/media/audio/audiobook_letters_meridian.wav",
+      "downloadAllowed": true,
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "podcasts": [
+    {
+      "id": "pod_studio_notes",
+      "title": "Studio Notes Worldwide",
+      "host": "PAMZ Editorial Desk",
+      "category": "Music Production",
+      "description": "Weekly conversations with producers, composers, and archivists shaping global independent music and film.",
+      "coverUrl": "/src/assets/images/album_midnight_echoes_1796380504018.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "pod_cinema_dispatch",
+      "title": "Cinema & Archive Dispatch",
+      "host": "Tariq & Maya",
+      "category": "Film & Literature",
+      "description": "Deep dives into restored world cinema, literary adaptations, and soundtracks.",
+      "coverUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "status": "published",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "podcast_episodes": [
+    {
+      "id": "pe_studio_01",
+      "podcastId": "pod_studio_notes",
+      "title": "Ep 14: Mastering Warmth in Mobile Audio",
+      "description": "Why dynamic range matters even on smartphone speakers and Bluetooth earbuds.",
+      "durationSec": 26,
+      "streamUrl": "/api/media/audio/pe_studio_01.wav",
+      "downloadAllowed": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "pe_studio_02",
+      "podcastId": "pod_studio_notes",
+      "title": "Ep 15: East African Brass Renaissance",
+      "description": "Live session breakdown with Kato Brass Ensemble.",
+      "durationSec": 28,
+      "streamUrl": "/api/media/audio/pe_studio_02.wav",
+      "downloadAllowed": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "pe_cinema_01",
+      "podcastId": "pod_cinema_dispatch",
+      "title": "Ep 08: Scoring The Crown of Light",
+      "description": "Combining field recordings with chamber strings.",
+      "durationSec": 25,
+      "streamUrl": "/api/media/audio/pe_cinema_01.wav",
+      "downloadAllowed": false,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "downloads": [],
+  "favorites": [],
+  "watch_history": [],
+  "listening_history": [],
+  "reading_progress": [
+    {
+      "id": "rp_e812a3ef-7",
+      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "bookId": "book_codex_harmony",
+      "currentPage": 2,
+      "totalPages": 4,
+      "bookmarks": [],
+      "updatedAt": "2026-12-04T11:22:36.624Z"
+    }
+  ],
+  "media_assets": [],
+  "upload_jobs": [],
+  "sync_operations": [],
+  "banners": [
+    {
+      "id": "banner_premiere_crown",
+      "title": "Premiere: The Crown of Light",
+      "subtitle": "Stream in up to 1080p with closed captions or save offline.",
+      "imageUrl": "/src/assets/images/hero_cinema_banner_1796380504646.jpg",
+      "targetRoute": "movies",
+      "sortOrder": 1,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "banner_golden_sessions",
+      "title": "Golden Horizon Sessions — Lossless Stream",
+      "subtitle": "Curated acoustic & Afro-Jazz selections free with non-intrusive ads.",
+      "imageUrl": "/src/assets/images/album_golden_horizon_1796380503169.jpg",
+      "targetRoute": "music",
+      "sortOrder": 2,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "app_pages": [
+    {
+      "id": "page_home",
+      "slug": "home",
+      "title": "Home",
+      "icon": "Home",
+      "visible": true,
+      "sortOrder": 1,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "page_music",
+      "slug": "music",
+      "title": "Music",
+      "icon": "Music",
+      "visible": true,
+      "sortOrder": 2,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "page_movies",
+      "slug": "movies",
+      "title": "Movies",
+      "icon": "Film",
+      "visible": true,
+      "sortOrder": 3,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "page_library",
+      "slug": "library",
+      "title": "Library",
+      "icon": "BookOpen",
+      "visible": true,
+      "sortOrder": 4,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "page_downloads",
+      "slug": "downloads",
+      "title": "Downloads",
+      "icon": "Download",
+      "visible": true,
+      "sortOrder": 5,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "page_profile",
+      "slug": "profile",
+      "title": "Profile",
+      "icon": "User",
+      "visible": true,
+      "sortOrder": 6,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "ui_configuration": [
+    {
+      "id": "ui_published",
+      "appName": "PAMZ MUSIC & LIBRARY",
+      "tagline": "Your Music. Your Movies. Your Library.",
+      "logoUrl": "/assets/aistudio/PAMZ_Music___Library_Icon__1__208daccb.png",
+      "accentColor": "#D4AF37",
+      "sectionsOrder": [
+        "banners",
+        "continue_watching",
+        "recently_played",
+        "featured_music",
+        "trending_songs",
+        "popular_albums",
+        "featured_artists",
+        "latest_movies",
+        "tv_series",
+        "recent_books",
+        "audiobooks",
+        "podcasts",
+        "user_playlists",
+        "recommended"
+      ],
+      "hiddenSections": [],
+      "version": 1,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "iconUrl": "/assets/aistudio/PAMZ_Music___Library_Icon__1__208daccb.png",
+      "homepageCatalogue": [
+        {
+          "key": "banners",
+          "title": "Featured Spotlights",
+          "description": "Hero banners and premieres",
+          "visible": true,
+          "sortOrder": 1
+        },
+        {
+          "key": "continue_watching",
+          "title": "Continue Watching",
+          "description": "Resume movies & videos seamlessly",
+          "visible": true,
+          "sortOrder": 2
+        },
+        {
+          "key": "recently_played",
+          "title": "Recently Played",
+          "description": "Your recent tracks & mixes",
+          "visible": true,
+          "sortOrder": 3
+        },
+        {
+          "key": "featured_music",
+          "title": "Featured Music",
+          "description": "Handpicked releases across PAMZ",
+          "visible": true,
+          "sortOrder": 4
+        },
+        {
+          "key": "trending_songs",
+          "title": "Trending Songs",
+          "description": "Most played tracks worldwide",
+          "visible": true,
+          "sortOrder": 5
+        },
+        {
+          "key": "popular_albums",
+          "title": "Popular Albums",
+          "description": "Full albums & listener collections",
+          "visible": true,
+          "sortOrder": 6
+        },
+        {
+          "key": "featured_artists",
+          "title": "Featured Artists",
+          "description": "Creators & ensembles",
+          "visible": true,
+          "sortOrder": 7
+        },
+        {
+          "key": "featured_videos",
+          "title": "Latest Videos",
+          "description": "Music videos, shorts & features",
+          "visible": true,
+          "sortOrder": 8
+        },
+        {
+          "key": "latest_movies",
+          "title": "Latest Movies",
+          "description": "Cinema premieres & curated films",
+          "visible": true,
+          "sortOrder": 9
+        },
+        {
+          "key": "tv_series",
+          "title": "Original Series",
+          "description": "Episodic drama & documentaries",
+          "visible": true,
+          "sortOrder": 10
+        },
+        {
+          "key": "user_playlists",
+          "title": "Your Playlists",
+          "description": "Personal mixes & saved queues",
+          "visible": true,
+          "sortOrder": 11
+        },
+        {
+          "key": "recommended",
+          "title": "Recommended For You",
+          "description": "Fresh discoveries from the catalog",
+          "visible": true,
+          "sortOrder": 12
+        }
+      ]
+    }
+  ],
+  "app_settings": [
+    {
+      "id": "global",
+      "guestBrowsingEnabled": true,
+      "downloadsEnabled": true,
+      "maintenanceMode": false,
+      "maxDownloadLimitPerUser": 50,
+      "downloadExpirationDays": 30,
+      "allowedDownloadQualities": [
+        "standard",
+        "high"
+      ],
+      "supportedCountries": [
+        "GLOBAL",
+        "AF",
+        "AX",
+        "AL",
+        "DZ",
+        "AS",
+        "AD",
+        "AO",
+        "AI",
+        "AQ",
+        "AG",
+        "AR",
+        "AM",
+        "AW",
+        "AU",
+        "AT",
+        "AZ",
+        "BS",
+        "BH",
+        "BD",
+        "BB",
+        "BY",
+        "BE",
+        "BZ",
+        "BJ",
+        "BM",
+        "BT",
+        "BO",
+        "BQ",
+        "BA",
+        "BW",
+        "BV",
+        "BR",
+        "IO",
+        "BN",
+        "BG",
+        "BF",
+        "BI",
+        "CV",
+        "KH",
+        "CM",
+        "CA",
+        "KY",
+        "CF",
+        "TD",
+        "CL",
+        "CN",
+        "CX",
+        "CC",
+        "CO",
+        "KM",
+        "CG",
+        "CD",
+        "CK",
+        "CR",
+        "CI",
+        "HR",
+        "CU",
+        "CW",
+        "CY",
+        "CZ",
+        "DK",
+        "DJ",
+        "DM",
+        "DO",
+        "EC",
+        "EG",
+        "SV",
+        "GQ",
+        "ER",
+        "EE",
+        "SZ",
+        "ET",
+        "FK",
+        "FO",
+        "FJ",
+        "FI",
+        "FR",
+        "GF",
+        "PF",
+        "TF",
+        "GA",
+        "GM",
+        "GE",
+        "DE",
+        "GH",
+        "GI",
+        "GR",
+        "GL",
+        "GD",
+        "GP",
+        "GU",
+        "GT",
+        "GG",
+        "GN",
+        "GW",
+        "GY",
+        "HT",
+        "HM",
+        "VA",
+        "HN",
+        "HK",
+        "HU",
+        "IS",
+        "IN",
+        "ID",
+        "IR",
+        "IQ",
+        "IE",
+        "IM",
+        "IL",
+        "IT",
+        "JM",
+        "JP",
+        "JE",
+        "JO",
+        "KZ",
+        "KE",
+        "KI",
+        "KP",
+        "KR",
+        "KW",
+        "KG",
+        "LA",
+        "LV",
+        "LB",
+        "LS",
+        "LR",
+        "LY",
+        "LI",
+        "LT",
+        "LU",
+        "MO",
+        "MG",
+        "MW",
+        "MY",
+        "MV",
+        "ML",
+        "MT",
+        "MH",
+        "MQ",
+        "MR",
+        "MU",
+        "YT",
+        "MX",
+        "FM",
+        "MD",
+        "MC",
+        "MN",
+        "ME",
+        "MS",
+        "MA",
+        "MZ",
+        "MM",
+        "NA",
+        "NR",
+        "NP",
+        "NL",
+        "NC",
+        "NZ",
+        "NI",
+        "NE",
+        "NG",
+        "NU",
+        "NF",
+        "MK",
+        "MP",
+        "NO",
+        "OM",
+        "PK",
+        "PW",
+        "PS",
+        "PA",
+        "PG",
+        "PY",
+        "PE",
+        "PH",
+        "PN",
+        "PL",
+        "PT",
+        "PR",
+        "QA",
+        "RE",
+        "RO",
+        "RU",
+        "RW",
+        "BL",
+        "SH",
+        "KN",
+        "LC",
+        "MF",
+        "PM",
+        "VC",
+        "WS",
+        "SM",
+        "ST",
+        "SA",
+        "SN",
+        "RS",
+        "SC",
+        "SL",
+        "SG",
+        "SX",
+        "SK",
+        "SI",
+        "SB",
+        "SO",
+        "ZA",
+        "GS",
+        "SS",
+        "ES",
+        "LK",
+        "SD",
+        "SR",
+        "SJ",
+        "SE",
+        "CH",
+        "SY",
+        "TW",
+        "TJ",
+        "TZ",
+        "TH",
+        "TL",
+        "TG",
+        "TK",
+        "TO",
+        "TT",
+        "TN",
+        "TR",
+        "TM",
+        "TC",
+        "TV",
+        "UG",
+        "UA",
+        "AE",
+        "GB",
+        "US",
+        "UM",
+        "UY",
+        "UZ",
+        "VU",
+        "VE",
+        "VN",
+        "VG",
+        "VI",
+        "WF",
+        "EH",
+        "YE",
+        "ZM",
+        "ZW"
+      ],
+      "supportedLanguages": [
+        "en",
+        "sw",
+        "fr",
+        "es",
+        "de"
+      ],
+      "googleSignInEnabled": true,
+      "emailAuthEnabled": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "advertisements": [
+    {
+      "id": "ad_home_banner",
+      "format": "banner",
+      "placement": "home_mid_feed",
+      "adUnitId": "ca-app-pub-3940256099942544/6300978111",
+      "title": "PAMZ Acoustic Studio Membership (Sponsored Test Ad)",
+      "body": "Google AdMob Test Banner — Keeps PAMZ Music, Movies & Library 100% free worldwide without interrupting playback.",
+      "ctaLabel": "Learn More",
+      "frequencyCap": 5,
+      "impressions": 2,
+      "clicks": 0,
+      "enabled": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "ad_native_library",
+      "format": "native",
+      "placement": "library_feed",
+      "adUnitId": "ca-app-pub-3940256099942544/2247696110",
+      "title": "Discover Independent World Cinema (AdMob Test Native)",
+      "body": "Ad-supported streaming respects active listeners and readers — zero mid-song or mid-scene interruptions.",
+      "ctaLabel": "Explore",
+      "frequencyCap": 3,
+      "impressions": 0,
+      "clicks": 0,
+      "enabled": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "ad_rewarded_hq",
+      "format": "rewarded",
+      "placement": "download_boost",
+      "adUnitId": "ca-app-pub-3940256099942544/5224354917",
+      "title": "Unlock High-Bitrate Offline Pack",
+      "body": "Watch a short non-intrusive sponsor message before downloading to support independent creators.",
+      "ctaLabel": "View Sponsor",
+      "frequencyCap": 2,
+      "impressions": 0,
+      "clicks": 0,
+      "enabled": true,
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "ad_settings": [
+    {
+      "id": "ad_global",
+      "provider": "google_admob",
+      "mode": "test",
+      "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+      "windowsAdTag": "pamz-win-test-placement",
+      "personalizedAdsConsentRequired": true,
+      "gdprApplies": true,
+      "ccpaOptOutEnabled": true,
+      "childDirectedTreatment": false,
+      "consentBannerText": "PAMZ MUSIC & LIBRARY remains free worldwide using non-intrusive ads. Manage ad personalization preferences anytime.",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "analytics_events": [
+    {
+      "id": "evt_7155d110-b06",
+      "type": "ad_impression",
+      "sessionKey": "32ab1db6-feab-4fbf-b832-8b3308709898",
+      "adId": "ad_home_banner",
+      "environment": "production",
+      "createdAt": "2026-12-05T15:12:02.748Z"
+    },
+    {
+      "id": "evt_ea0a088c-794",
+      "type": "ad_impression",
+      "sessionKey": "a65c1711-daba-462a-969e-0942109226b7",
+      "adId": "ad_home_banner",
+      "environment": "production",
+      "createdAt": "2026-12-05T15:11:54.961Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "notif_4a02f50a",
+      "userId": "usr_4def66caa52148d7",
+      "title": "Welcome to PAMZ MUSIC & LIBRARY",
+      "message": "Stream global music, watch cinema with captions, read books, and save authorized media offline.",
+      "category": "account",
+      "read": false,
+      "createdAt": "2026-12-04T10:49:42.371Z"
+    },
+    {
+      "id": "notif_1dc0540f",
+      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "title": "Welcome to PAMZ MUSIC & LIBRARY",
+      "message": "Stream global music, watch cinema with captions, read books, and save authorized media offline.",
+      "category": "account",
+      "read": false,
+      "createdAt": "2026-12-04T11:12:28.240Z"
+    }
+  ],
+  "reports": [],
+  "audit_logs": [
+    {
+      "id": "audit_init_1",
+      "actorUid": "system_bootstrap",
+      "actorEmail": "pamzpromax@gmail.com",
+      "action": "Initialized PAMZ MUSIC & LIBRARY catalog & rights baseline",
+      "targetCollection": "app_settings",
+      "targetId": "global",
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "content_rights": [
+    {
+      "id": "rights_pamz_original",
+      "rightsHolder": "PAMZ Global Media Publishing",
+      "licenseType": "authorized_upload",
+      "territories": [
+        "GLOBAL"
+      ],
+      "streamingAllowed": true,
+      "downloadAllowed": true,
+      "expiresAt": "2030-12-31T23:59:59.000Z",
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "rights_public_archive",
+      "rightsHolder": "Public Domain Cultural Commons",
+      "licenseType": "public_domain",
+      "territories": [
+        "GLOBAL"
+      ],
+      "streamingAllowed": true,
+      "downloadAllowed": true,
+      "expiresAt": "2099-12-31T23:59:59.000Z",
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "rights_cinema_licensed",
+      "rightsHolder": "Meridian Independent Film Collective",
+      "licenseType": "licensed",
+      "territories": [
+        "UG",
+        "KE",
+        "TZ",
+        "NG",
+        "GH",
+        "ZA",
+        "US",
+        "GB",
+        "CA",
+        "DE",
+        "FR",
+        "IN",
+        "AU"
+      ],
+      "streamingAllowed": true,
+      "downloadAllowed": false,
+      "expiresAt": "2028-06-30T23:59:59.000Z",
+      "status": "published",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+    }
+  ],
+  "admin_users": [
+    {
+      "uid": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
+      "email": "pamzpromax@gmail.com",
+      "role": "super_admin",
+      "status": "active",
+      "createdAt": "2026-12-04T11:12:28.240Z"
+    }
+  ],
+  "sessions": [],
+  "password_resets": [],
+  "two_factor_challenges": [],
+  "syncRevision": "2026-12-05T15:11:48.987Z"
+}

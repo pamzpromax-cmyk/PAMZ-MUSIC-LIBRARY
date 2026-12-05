@@ -1,0 +1,6 @@
+{
+  "name": "PAMZ MUSIC & LIBRARY",
+  "description": "Your Music. Your Movies. Your Library. Free ad-supported global entertainment platform for music, cinema, series, digital books, audiobooks, and podcasts.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
