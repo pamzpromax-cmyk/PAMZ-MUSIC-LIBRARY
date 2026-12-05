@@ -1,0 +1,29 @@
+name: PAMZ safety checks
+
+on:
+  push:
+    branches:
+      - main
+      - safety-reliability-repairs
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Type check
+        run: npm run lint
+      - name: Build application
+        run: npm run build
+      - name: Database security tests
+        run: npm run test:security
