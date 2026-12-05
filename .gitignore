@@ -9,6 +9,7 @@ coverage/
 
 # Runtime data and user uploads must never be committed
 data/*.json
+!data/pamz_db.seed.json
 data/backups/
 uploads/*
 !uploads/.gitkeep
