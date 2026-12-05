@@ -117,6 +117,12 @@ fs.mkdirSync(CACHE_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  console.warn('SESSION_SECRET is not configured. Sessions and signed download links may be invalidated whenever the server restarts.');
+}
+if (process.env.NODE_ENV === 'production' && !process.env.PAMZ_DB_PATH) {
+  console.warn('PAMZ_DB_PATH is not configured. The default local database may be lost on hosts with ephemeral filesystems.');
+}
 const ADMIN_BOOTSTRAP_EMAIL = 'pamzpromax@gmail.com';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
