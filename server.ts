@@ -105,6 +105,7 @@ const DATA_DIR = path.resolve(ROOT_DIR, 'data');
 const DB_PATH = process.env.PAMZ_DB_PATH
   ? path.resolve(process.env.PAMZ_DB_PATH)
   : path.resolve(DATA_DIR, 'pamz_db.json');
+const SEED_DB_PATH = path.resolve(DATA_DIR, 'pamz_db.seed.json');
 const CACHE_DIR = path.resolve(ROOT_DIR, 'media_cache');
 const UPLOADS_DIR = process.env.PAMZ_UPLOADS_DIR
   ? path.resolve(process.env.PAMZ_UPLOADS_DIR)
@@ -367,7 +368,39 @@ function loadDatabase(): DatabaseSchema {
   } catch (err) {
     console.error('Failed to read DB file, resetting to defaults:', err);
   }
-  const fresh = createInitialDatabase();
+  // Bootstrap a fresh runtime database from the privacy-safe catalogue seed.
+  // User accounts, sessions and personal activity are intentionally never seeded.
+  let fresh = createInitialDatabase();
+  try {
+    if (fs.existsSync(SEED_DB_PATH)) {
+      const seed = JSON.parse(fs.readFileSync(SEED_DB_PATH, 'utf8')) as Partial<DatabaseSchema>;
+      fresh = { ...fresh, ...seed };
+      fresh.users = [];
+      fresh.user_profiles = [];
+      fresh.user_settings = [];
+      fresh.playlists = [];
+      fresh.playlist_items = [];
+      fresh.downloads = [];
+      fresh.favorites = [];
+      fresh.watch_history = [];
+      fresh.listening_history = [];
+      fresh.reading_progress = [];
+      fresh.media_assets = [];
+      fresh.upload_jobs = [];
+      fresh.sync_operations = [];
+      fresh.analytics_events = [];
+      fresh.notifications = [];
+      fresh.reports = [];
+      fresh.audit_logs = [];
+      fresh.admin_users = [];
+      fresh.sessions = [];
+      fresh.password_resets = [];
+      fresh.two_factor_challenges = [];
+    }
+  } catch (err) {
+    console.error('Could not load the privacy-safe catalogue seed; using built-in defaults.', err);
+    fresh = createInitialDatabase();
+  }
   fs.writeFileSync(DB_PATH, JSON.stringify(fresh, null, 2), 'utf8');
   return fresh;
 }
