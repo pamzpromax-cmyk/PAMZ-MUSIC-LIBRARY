@@ -12,7 +12,7 @@ type Manifest = {
   migratedAt: string;
   savedAt: string;
   syncRevision?: string;
-  tables: Record<string, number>;
+  tables: Record<string, string[]>;
 };
 
 const TABLES = [
@@ -168,12 +168,11 @@ export class FirestoreSnapshotStore {
     const result: Record<string, unknown> = {};
     this.hashes.clear();
     for (const table of TABLES) {
-      const count = Number(manifest.tables[table] || 0);
+      const ids = Array.isArray(manifest.tables[table]) ? manifest.tables[table] : [];
       const chunks: string[] = [];
-      for (let offset = 0; offset < count; offset += 1) {
-        const id = table + '__' + String(offset).padStart(4, '0');
+      for (const id of ids) {
         const payload = await this.readPayload(id);
-        if (payload === null) throw new Error('Firestore snapshot is incomplete: missing ' + table + ' chunk ' + offset + '.');
+        if (payload === null) throw new Error('Firestore snapshot is incomplete: missing ' + table + ' chunk ' + id + '.');
         this.hashes.set(id, hash(payload));
         chunks.push(payload);
       }
@@ -190,37 +189,40 @@ export class FirestoreSnapshotStore {
 
   async save(snapshot: Record<string, unknown>): Promise<void> {
     const writes: Array<Record<string, unknown>> = [];
-    const nextCounts: Record<string, number> = {};
+    const nextTables: Record<string, string[]> = {};
+    const generation = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+    const previousIds = new Set<string>();
 
     for (const table of TABLES) {
       const value = snapshot[table];
       const items = Array.isArray(value) ? value : [];
       const chunks = splitIntoChunks(items);
-      nextCounts[table] = chunks.length;
+      const oldIds = this.manifest?.tables[table] || [];
+      const nextIds: string[] = [];
 
       for (let offset = 0; offset < chunks.length; offset += 1) {
-        const id = table + '__' + String(offset).padStart(4, '0');
         const payload = chunks[offset];
         const digest = hash(payload);
-        if (this.hashes.get(id) === digest) continue;
+        const oldId = oldIds[offset];
+        if (oldId && this.hashes.get(oldId) === digest) {
+          nextIds.push(oldId);
+          previousIds.add(oldId);
+          continue;
+        }
+        const id = table + '__' + generation + '__' + String(offset).padStart(4, '0');
         writes.push({
           update: {
             name: this.documentName(id),
             fields: { payload: { stringValue: payload } },
           },
         });
+        nextIds.push(id);
         this.hashes.set(id, digest);
       }
-    }
 
-    if (this.manifest) {
-      for (const [table, oldCount] of Object.entries(this.manifest.tables)) {
-        const newCount = nextCounts[table] || 0;
-        for (let offset = newCount; offset < oldCount; offset += 1) {
-          const id = table + '__' + String(offset).padStart(4, '0');
-          writes.push({ delete: this.documentName(id) });
-          this.hashes.delete(id);
-        }
+      nextTables[table] = nextIds;
+      for (const oldId of oldIds) {
+        if (!nextIds.includes(oldId)) previousIds.add(oldId);
       }
     }
 
@@ -237,7 +239,7 @@ export class FirestoreSnapshotStore {
       migratedAt: this.manifest?.migratedAt || savedAt,
       savedAt,
       syncRevision: typeof snapshot.syncRevision === 'string' ? snapshot.syncRevision : savedAt,
-      tables: nextCounts,
+      tables: nextTables,
     };
     await this.request(':commit', {
       method: 'POST',
@@ -251,5 +253,19 @@ export class FirestoreSnapshotStore {
       }),
     });
     this.manifest = nextManifest;
+
+    const retainedIds = new Set(Object.values(nextTables).flat());
+    const obsoleteIds = [...previousIds].filter((id) => !retainedIds.has(id));
+    const deletes = obsoleteIds.map((id) => ({ delete: this.documentName(id) }));
+    for (let offset = 0; offset < deletes.length; offset += MAX_WRITES_PER_COMMIT) {
+      await this.request(':commit', {
+        method: 'POST',
+        body: JSON.stringify({ writes: deletes.slice(offset, offset + MAX_WRITES_PER_COMMIT) }),
+      });
+      for (const write of deletes.slice(offset, offset + MAX_WRITES_PER_COMMIT)) {
+        const deletedName = String(write.delete).split('/').pop() || '';
+        this.hashes.delete(deletedName);
+      }
+    }
   }
 }
