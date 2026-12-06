@@ -136,30 +136,40 @@ async function idbGetAll<T>(storeName: string): Promise<T[]> {
 }
 
 async function idbPut<T>(storeName: string, value: T): Promise<void> {
+  const db = await openVaultDb();
   try {
-    const db = await openVaultDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error(`IndexedDB write failed for ${storeName}`));
+      tx.onabort = () => reject(tx.error || new Error(`IndexedDB write was aborted for ${storeName}`));
       const req = tx.objectStore(storeName).put(value);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      req.onerror = () => reject(req.error || new Error(`IndexedDB put failed for ${storeName}`));
     });
-  } catch {
-    // Graceful no-op in restricted browser contexts
+  } catch (error) {
+    console.error(`PAMZ offline storage could not save data in "${storeName}".`, error);
+    throw error;
+  } finally {
+    db.close();
   }
 }
 
 async function idbDelete(storeName: string, key: string): Promise<void> {
+  const db = await openVaultDb();
   try {
-    const db = await openVaultDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error(`IndexedDB delete failed for ${storeName}`));
+      tx.onabort = () => reject(tx.error || new Error(`IndexedDB delete was aborted for ${storeName}`));
       const req = tx.objectStore(storeName).delete(key);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      req.onerror = () => reject(req.error || new Error(`IndexedDB delete request failed for ${storeName}`));
     });
-  } catch {
-    // Graceful no-op
+  } catch (error) {
+    console.error(`PAMZ offline storage could not delete data in "${storeName}".`, error);
+    throw error;
+  } finally {
+    db.close();
   }
 }
 

@@ -105,6 +105,7 @@ const DATA_DIR = path.resolve(ROOT_DIR, 'data');
 const DB_PATH = process.env.PAMZ_DB_PATH
   ? path.resolve(process.env.PAMZ_DB_PATH)
   : path.resolve(DATA_DIR, 'pamz_db.json');
+const SEED_DB_PATH = path.resolve(DATA_DIR, 'pamz_db.seed.json');
 const CACHE_DIR = path.resolve(ROOT_DIR, 'media_cache');
 const UPLOADS_DIR = process.env.PAMZ_UPLOADS_DIR
   ? path.resolve(process.env.PAMZ_UPLOADS_DIR)
@@ -116,6 +117,12 @@ fs.mkdirSync(CACHE_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
+  console.warn('SESSION_SECRET is not configured. Sessions and signed download links may be invalidated whenever the server restarts.');
+}
+if (process.env.NODE_ENV === 'production' && !process.env.PAMZ_DB_PATH) {
+  console.warn('PAMZ_DB_PATH is not configured. The default local database may be lost on hosts with ephemeral filesystems.');
+}
 const ADMIN_BOOTSTRAP_EMAIL = 'pamzpromax@gmail.com';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -367,7 +374,39 @@ function loadDatabase(): DatabaseSchema {
   } catch (err) {
     console.error('Failed to read DB file, resetting to defaults:', err);
   }
-  const fresh = createInitialDatabase();
+  // Bootstrap a fresh runtime database from the privacy-safe catalogue seed.
+  // User accounts, sessions and personal activity are intentionally never seeded.
+  let fresh = createInitialDatabase();
+  try {
+    if (fs.existsSync(SEED_DB_PATH)) {
+      const seed = JSON.parse(fs.readFileSync(SEED_DB_PATH, 'utf8')) as Partial<DatabaseSchema>;
+      fresh = { ...fresh, ...seed };
+      fresh.users = [];
+      fresh.user_profiles = [];
+      fresh.user_settings = [];
+      fresh.playlists = [];
+      fresh.playlist_items = [];
+      fresh.downloads = [];
+      fresh.favorites = [];
+      fresh.watch_history = [];
+      fresh.listening_history = [];
+      fresh.reading_progress = [];
+      fresh.media_assets = [];
+      fresh.upload_jobs = [];
+      fresh.sync_operations = [];
+      fresh.analytics_events = [];
+      fresh.notifications = [];
+      fresh.reports = [];
+      fresh.audit_logs = [];
+      fresh.admin_users = [];
+      fresh.sessions = [];
+      fresh.password_resets = [];
+      fresh.two_factor_challenges = [];
+    }
+  } catch (err) {
+    console.error('Could not load the privacy-safe catalogue seed; using built-in defaults.', err);
+    fresh = createInitialDatabase();
+  }
   fs.writeFileSync(DB_PATH, JSON.stringify(fresh, null, 2), 'utf8');
   return fresh;
 }

@@ -1,52 +1,7 @@
 {
-  "users": [
-    {
-      "uid": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "email": "pamzpromax@gmail.com",
-      "displayName": "pamz promax",
-      "photoUrl": "https://lh3.googleusercontent.com/a/ACg8ocJJxQq98JFDb5Rq3nbTYI9rKqRT2dzEv6qF3dFwnCxNu5sI9w=s96-c",
-      "role": "admin",
-      "status": "active",
-      "country": "GLOBAL",
-      "language": "en",
-      "authProvider": "google",
-      "createdAt": "2026-12-04T11:12:28.240Z",
-      "updatedAt": "2026-12-04T11:23:23.971Z"
-    }
-  ],
-  "user_profiles": [
-    {
-      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "displayName": "pamz promax",
-      "email": "pamzpromax@gmail.com",
-      "avatarUrl": "https://lh3.googleusercontent.com/a/ACg8ocJJxQq98JFDb5Rq3nbTYI9rKqRT2dzEv6qF3dFwnCxNu5sI9w=s96-c",
-      "bio": "Music, Cinema & Digital Library Enthusiast",
-      "country": "GLOBAL",
-      "timezone": "UTC",
-      "createdAt": "2026-12-04T11:12:28.240Z",
-      "updatedAt": "2026-12-04T11:12:28.240Z"
-    }
-  ],
-  "user_settings": [
-    {
-      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "theme": "dark",
-      "audioQuality": "high",
-      "videoQuality": "720p",
-      "downloadQuality": "high",
-      "wifiOnlyDownloads": true,
-      "autoplay": true,
-      "backgroundPlayback": true,
-      "playbackSpeed": 1,
-      "subtitlesEnabled": true,
-      "textScale": "md",
-      "language": "en",
-      "notificationsEnabled": true,
-      "audioOutput": "speaker",
-      "twoFactorEnabled": false,
-      "updatedAt": "2026-12-04T11:12:28.240Z"
-    }
-  ],
+  "users": [],
+  "user_profiles": [],
+  "user_settings": [],
   "user_roles": [
     {
       "roleId": "admin",
@@ -725,17 +680,7 @@
   "favorites": [],
   "watch_history": [],
   "listening_history": [],
-  "reading_progress": [
-    {
-      "id": "rp_e812a3ef-7",
-      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "bookId": "book_codex_harmony",
-      "currentPage": 2,
-      "totalPages": 4,
-      "bookmarks": [],
-      "updatedAt": "2026-12-04T11:22:36.624Z"
-    }
-  ],
+  "reading_progress": [],
   "media_assets": [],
   "banners": [
     {
@@ -939,38 +884,9 @@
       "updatedAt": "2026-12-01T10:00:00.000Z"
     }
   ],
-  "notifications": [
-    {
-      "id": "notif_4a02f50a",
-      "userId": "usr_4def66caa52148d7",
-      "title": "Welcome to PAMZ MUSIC & LIBRARY",
-      "message": "Stream global music, watch cinema with captions, read books, and save authorized media offline.",
-      "category": "account",
-      "read": false,
-      "createdAt": "2026-12-04T10:49:42.371Z"
-    },
-    {
-      "id": "notif_1dc0540f",
-      "userId": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "title": "Welcome to PAMZ MUSIC & LIBRARY",
-      "message": "Stream global music, watch cinema with captions, read books, and save authorized media offline.",
-      "category": "account",
-      "read": false,
-      "createdAt": "2026-12-04T11:12:28.240Z"
-    }
-  ],
+  "notifications": [],
   "reports": [],
-  "audit_logs": [
-    {
-      "id": "audit_init_1",
-      "actorUid": "system_bootstrap",
-      "actorEmail": "pamzpromax@gmail.com",
-      "action": "Initialized PAMZ MUSIC & LIBRARY catalog & rights baseline",
-      "targetCollection": "app_settings",
-      "targetId": "global",
-      "createdAt": "2026-12-01T10:00:00.000Z"
-    }
-  ],
+  "audit_logs": [],
   "content_rights": [
     {
       "id": "rights_pamz_original",
@@ -1024,16 +940,12 @@
       "updatedAt": "2026-12-01T10:00:00.000Z"
     }
   ],
-  "admin_users": [
-    {
-      "uid": "kTrFKFJoQHhvJ3aW1NmIHxZnaZo1",
-      "email": "pamzpromax@gmail.com",
-      "role": "super_admin",
-      "status": "active",
-      "createdAt": "2026-12-04T11:12:28.240Z"
-    }
-  ],
+  "admin_users": [],
   "sessions": [],
   "password_resets": [],
-  "two_factor_challenges": []
+  "two_factor_challenges": [],
+  "upload_jobs": [],
+  "sync_operations": [],
+  "analytics_events": [],
+  "syncRevision": "seed"
 }

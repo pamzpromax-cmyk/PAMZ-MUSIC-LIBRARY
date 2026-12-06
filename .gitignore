@@ -6,3 +6,17 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Runtime data and user uploads must never be committed
+data/*.json
+!data/pamz_db.seed.json
+data/backups/
+uploads/*
+!uploads/.gitkeep
+media_cache/*
+!media_cache/.gitkeep
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
