@@ -300,7 +300,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       if (!resp.ok) throw new Error(data.error || 'Restore failed.');
       await loadOverview();
       await onRefreshBootstrap();
-      toast(`Restored ${data.restoredCollections} catalog & settings collections.`);
+      toast(data.firestorePersisted
+        ? `Restored ${data.restoredCollections} collections and migrated them to permanent Firestore storage.`
+        : `Restored ${data.restoredCollections} collections locally. Firestore credentials are not configured yet.`);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Invalid backup file.');
     }
