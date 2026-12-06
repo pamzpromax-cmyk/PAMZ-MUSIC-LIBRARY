@@ -876,7 +876,7 @@ export const AdminContentPanel: React.FC<AdminContentPanelProps> = ({
             <p className="text-slate-400 leading-relaxed">
               {overview.storageStatus?.cloudinaryConfigured
                 ? 'Authorized uploads stream server-side to Cloudinary with authenticated delivery, signed proxy URLs, and automatic resource-type routing (image, audio/video, raw documents).'
-                : 'Cloudinary server secrets (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) are currently unset in preview mode, so uploads store locally in /uploads while preserving full playback and downloads.'}
+                : 'Cloudinary media storage is currently running in local preview fallback mode, storing uploads safely in /uploads while preserving full playback and downloads.'}
             </p>
             <p className="text-[11px] text-slate-500">
               Cloudinary Free Plan Limits: {overview.storageStatus?.freePlanLimits?.monthlyCredits ?? 25} monthly credits shared across storage, bandwidth &amp; transformations; max 10 MB image / 10 MB raw documents &amp; lyrics / 100 MB audio &amp; video uploads.

@@ -7,8 +7,6 @@ import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import dotenv from 'dotenv';
 import express from 'express';
-import { FirestoreSnapshotStore } from './server/firestorePersistence.ts';
-import { createServer as createViteServer } from 'vite';
 import {
   BRAND_IMAGES,
   INITIAL_ADVERTISEMENTS,
@@ -86,6 +84,7 @@ import type {
 } from './src/types.ts';
 import {
   deleteCloudinaryAsset,
+  downloadDatabaseSnapshotFromCloudinary,
   generateSignedCloudinaryUploadParams,
   getCloudinaryStatusSummary,
   getSignedCloudinaryDeliveryUrl,
@@ -93,6 +92,7 @@ import {
   isCloudinaryConfigured,
   resolveCloudinaryResourceType,
   uploadBufferToCloudinary,
+  uploadDatabaseSnapshotToCloudinary,
   validateCloudinaryFreePlanSize,
   type CloudinaryDeliveryType,
   type CloudinaryResourceType,
@@ -106,7 +106,6 @@ const DATA_DIR = path.resolve(ROOT_DIR, 'data');
 const DB_PATH = process.env.PAMZ_DB_PATH
   ? path.resolve(process.env.PAMZ_DB_PATH)
   : path.resolve(DATA_DIR, 'pamz_db.json');
-const SEED_DB_PATH = path.resolve(DATA_DIR, 'pamz_db.seed.json');
 const CACHE_DIR = path.resolve(ROOT_DIR, 'media_cache');
 const UPLOADS_DIR = process.env.PAMZ_UPLOADS_DIR
   ? path.resolve(process.env.PAMZ_UPLOADS_DIR)
@@ -118,44 +117,78 @@ fs.mkdirSync(CACHE_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
-  console.warn('SESSION_SECRET is not configured. Sessions and signed download links may be invalidated whenever the server restarts.');
-}
-if (process.env.NODE_ENV === 'production' && !process.env.PAMZ_DB_PATH) {
-  console.warn('PAMZ_DB_PATH is not configured. The default local database may be lost on hosts with ephemeral filesystems.');
-}
-const ADMIN_BOOTSTRAP_EMAIL = 'pamzpromax@gmail.com';
+const RAW_BOOTSTRAP_EMAIL = String(process.env.ADMIN_BOOTSTRAP_EMAIL ?? '').trim().toLowerCase();
+const ADMIN_BOOTSTRAP_EMAIL =
+  RAW_BOOTSTRAP_EMAIL === 'none' || RAW_BOOTSTRAP_EMAIL === 'disabled'
+    ? ''
+    : RAW_BOOTSTRAP_EMAIL || 'pamzpromax@gmail.com';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function isDevLoopbackOrigin(origin: string): boolean {
+  if (process.env.NODE_ENV === 'production') return false;
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isNativeAppOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === 'capacitor:' ||
+        parsed.protocol === 'ionic:' ||
+        parsed.protocol === 'app:' ||
+        parsed.protocol === 'tauri:') &&
+      parsed.hostname === 'localhost'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getAllowedCorsOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const rawList = String(process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const item of rawList) {
+    try {
+      origins.add(new URL(item).origin);
+    } catch {
+      // ignore invalid origin string
+    }
+  }
+  for (const candidate of [process.env.APP_URL, process.env.RENDER_EXTERNAL_URL]) {
+    const val = String(candidate || '').trim();
+    if (val && val !== 'MY_APP_URL') {
+      try {
+        origins.add(new URL(val).origin);
+      } catch {
+        // ignore invalid/placeholder URL
+      }
+    }
+  }
+  return origins;
+}
 
 let firebaseApiKey = '';
 let firebaseProjectId = '';
-let firestoreDatabaseId = '(default)';
 try {
   if (fs.existsSync(FIREBASE_CONFIG_PATH)) {
     const rawCfg = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf8'));
     firebaseApiKey = typeof rawCfg.apiKey === 'string' ? rawCfg.apiKey : '';
     firebaseProjectId = typeof rawCfg.projectId === 'string' ? rawCfg.projectId : '';
-    firestoreDatabaseId = typeof rawCfg.firestoreDatabaseId === 'string' ? rawCfg.firestoreDatabaseId : '(default)';
   }
 } catch {
   firebaseApiKey = '';
   firebaseProjectId = '';
-  firestoreDatabaseId = '(default)';
-}
-
-let firestoreStore: FirestoreSnapshotStore | null = null;
-let firestoreActive = false;
-let firestoreWriteQueue: Promise<void> = Promise.resolve();
-if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-  try {
-    firestoreStore = new FirestoreSnapshotStore(
-      firebaseProjectId,
-      process.env.FIRESTORE_DATABASE_ID || firestoreDatabaseId,
-      process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
-    );
-  } catch (err) {
-    console.error('Firestore persistence is not configured:', err);
-  }
 }
 
 interface StoredUser extends UserAccount {
@@ -396,60 +429,108 @@ function loadDatabase(): DatabaseSchema {
   } catch (err) {
     console.error('Failed to read DB file, resetting to defaults:', err);
   }
-  // Bootstrap a fresh runtime database from the privacy-safe catalogue seed.
-  // User accounts, sessions and personal activity are intentionally never seeded.
-  let fresh = createInitialDatabase();
-  try {
-    if (fs.existsSync(SEED_DB_PATH)) {
-      const seed = JSON.parse(fs.readFileSync(SEED_DB_PATH, 'utf8')) as Partial<DatabaseSchema>;
-      fresh = { ...fresh, ...seed };
-      fresh.users = [];
-      fresh.user_profiles = [];
-      fresh.user_settings = [];
-      fresh.playlists = [];
-      fresh.playlist_items = [];
-      fresh.downloads = [];
-      fresh.favorites = [];
-      fresh.watch_history = [];
-      fresh.listening_history = [];
-      fresh.reading_progress = [];
-      fresh.media_assets = [];
-      fresh.upload_jobs = [];
-      fresh.sync_operations = [];
-      fresh.analytics_events = [];
-      fresh.notifications = [];
-      fresh.reports = [];
-      fresh.audit_logs = [];
-      fresh.admin_users = [];
-      fresh.sessions = [];
-      fresh.password_resets = [];
-      fresh.two_factor_challenges = [];
-    }
-  } catch (err) {
-    console.error('Could not load the privacy-safe catalogue seed; using built-in defaults.', err);
-    fresh = createInitialDatabase();
-  }
+  const fresh = createInitialDatabase();
   fs.writeFileSync(DB_PATH, JSON.stringify(fresh, null, 2), 'utf8');
   return fresh;
 }
 
-let db: DatabaseSchema = loadDatabase();
+const hadExistingDbFileAtBoot = fs.existsSync(DB_PATH);
+const db: DatabaseSchema = loadDatabase();
 
-function saveDatabase(bumpSyncRevision = false, persistRemote = true) {
+function isCloudinaryRequiredForMedia(): boolean {
+  return process.env.REQUIRE_CLOUDINARY_MEDIA === 'true';
+}
+
+function isRemoteDbSyncEnabled(): boolean {
+  return process.env.PAMZ_CLOUDINARY_DB_SYNC === 'true' && isCloudinaryConfigured();
+}
+
+let remoteSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let remoteSyncInFlight: Promise<void> | null = null;
+let remoteSyncDirty = false;
+let lastRemoteSyncAt: string | null = null;
+let lastRemoteSyncError: string | null = null;
+
+async function flushRemoteDatabaseSync(): Promise<boolean> {
+  if (!isRemoteDbSyncEnabled()) return false;
+  if (remoteSyncTimer) {
+    clearTimeout(remoteSyncTimer);
+    remoteSyncTimer = null;
+  }
+  remoteSyncDirty = true;
+  if (remoteSyncInFlight) {
+    await remoteSyncInFlight;
+    if (!remoteSyncDirty) return true;
+  }
+
+  const runUpload = async () => {
+    while (remoteSyncDirty) {
+      remoteSyncDirty = false;
+      try {
+        const snapshotBuf = Buffer.from(JSON.stringify(db), 'utf8');
+        await uploadDatabaseSnapshotToCloudinary(snapshotBuf);
+        lastRemoteSyncAt = new Date().toISOString();
+        lastRemoteSyncError = null;
+      } catch (err) {
+        lastRemoteSyncError = err instanceof Error ? err.message : String(err);
+        console.error('[PAMZ Remote DB Sync] Upload failed:', lastRemoteSyncError);
+      }
+    }
+  };
+
+  remoteSyncInFlight = runUpload().finally(() => {
+    remoteSyncInFlight = null;
+  });
+  await remoteSyncInFlight;
+  return lastRemoteSyncError === null;
+}
+
+function scheduleRemoteDatabaseSync() {
+  if (!isRemoteDbSyncEnabled()) return;
+  remoteSyncDirty = true;
+  if (remoteSyncTimer) return;
+  remoteSyncTimer = setTimeout(() => {
+    remoteSyncTimer = null;
+    void flushRemoteDatabaseSync();
+  }, 2500);
+}
+
+async function restoreDatabaseFromCloudinaryIfFresh(): Promise<void> {
+  if (!isRemoteDbSyncEnabled() || hadExistingDbFileAtBoot) return;
+  try {
+    const remote = await downloadDatabaseSnapshotFromCloudinary();
+    if (remote && Array.isArray(remote.users) && Array.isArray(remote.songs)) {
+      const merged: DatabaseSchema = {
+        ...createInitialDatabase(),
+        ...(remote as Partial<DatabaseSchema>),
+      };
+      Object.assign(db, merged);
+      const tmpPath = `${DB_PATH}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
+      fs.renameSync(tmpPath, DB_PATH);
+      lastRemoteSyncAt = new Date().toISOString();
+      lastRemoteSyncError = null;
+      console.log(
+        `[PAMZ Remote DB Sync] Restored persistent state from Cloudinary (${db.users.length} users, ${db.songs.length} songs, ${db.movies.length} movies).`
+      );
+    }
+  } catch (err) {
+    lastRemoteSyncError = err instanceof Error ? err.message : String(err);
+    console.error('[PAMZ Remote DB Sync] Restore failed:', lastRemoteSyncError);
+  }
+}
+
+function saveDatabase(bumpSyncRevision = false, immediateRemoteSync = false) {
   if (bumpSyncRevision) {
     db.syncRevision = new Date().toISOString();
   }
   const tmpPath = `${DB_PATH}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpPath, DB_PATH);
-
-  if (persistRemote && firestoreActive && firestoreStore) {
-    const snapshot = JSON.parse(JSON.stringify(db)) as Record<string, unknown>;
-    firestoreWriteQueue = firestoreWriteQueue
-      .then(() => firestoreStore!.save(snapshot))
-      .catch((err) => {
-        console.error('Firestore persistence write failed; local cache retained:', err);
-      });
+  if (immediateRemoteSync) {
+    void flushRemoteDatabaseSync();
+  } else {
+    scheduleRemoteDatabaseSync();
   }
 }
 
@@ -569,14 +650,102 @@ function createRateLimiter(maxRequests: number, windowMs: number, scope: string)
   };
 }
 
-async function verifyFirebaseIdToken(idToken: string): Promise<{ uid: string; email: string; displayName: string; photoUrl?: string; emailVerified: boolean } | null> {
+let cachedFirebaseCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function getFirebasePublicCerts(): Promise<Record<string, string> | null> {
+  if (cachedFirebaseCerts && Date.now() < cachedFirebaseCerts.expiresAt) {
+    return cachedFirebaseCerts.certs;
+  }
+  try {
+    const resp = await fetch(
+      'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!resp.ok) return cachedFirebaseCerts?.certs || null;
+    const certs = (await resp.json()) as Record<string, string>;
+    const cc = resp.headers.get('cache-control') || '';
+    const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+    const maxAgeSec = maxAgeMatch ? Math.max(60, Math.min(86400, Number(maxAgeMatch[1]))) : 3600;
+    cachedFirebaseCerts = { certs, expiresAt: Date.now() + maxAgeSec * 1000 };
+    return certs;
+  } catch {
+    return cachedFirebaseCerts?.certs || null;
+  }
+}
+
+async function verifyFirebaseJwtLocally(
+  idToken: string
+): Promise<{ uid: string; email: string; displayName: string; photoUrl?: string; emailVerified: boolean } | null> {
+  if (!firebaseProjectId) return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const [headerB64, payloadB64, sigB64] = parts;
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
+      alg?: string;
+      kid?: string;
+    };
+    if (header.alg !== 'RS256' || !header.kid) return null;
+
+    const certs = await getFirebasePublicCerts();
+    const pem = certs?.[header.kid];
+    if (!pem) return null;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    if (!verifier.verify(pem, Buffer.from(sigB64, 'base64url'))) return null;
+
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      auth_time?: number;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+    };
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== firebaseProjectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${firebaseProjectId}`) return null;
+    if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.length > 128) return null;
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
+    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return null;
+    if (typeof payload.auth_time === 'number' && payload.auth_time > nowSec + 300) return null;
+    if (!payload.email || typeof payload.email !== 'string') return null;
+
+    return {
+      uid: payload.sub,
+      email: payload.email.toLowerCase(),
+      displayName: payload.name || payload.email.split('@')[0],
+      photoUrl: typeof payload.picture === 'string' ? payload.picture : undefined,
+      emailVerified: Boolean(payload.email_verified),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function verifyFirebaseIdToken(
+  idToken: string
+): Promise<{ uid: string; email: string; displayName: string; photoUrl?: string; emailVerified: boolean } | null> {
+  const localVerified = await verifyFirebaseJwtLocally(idToken);
+  if (localVerified) return localVerified;
+
   if (!firebaseApiKey) return null;
   try {
-    const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    });
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(8000),
+      }
+    );
     if (!resp.ok) return null;
     const data = (await resp.json()) as {
       users?: Array<{
@@ -611,7 +780,10 @@ function ensureUserRecords(params: {
 }): StoredUser {
   const now = new Date().toISOString();
   let user = db.users.find((u) => u.uid === params.uid || u.email.toLowerCase() === params.email.toLowerCase());
-  const isBootstrapAdmin = params.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL && Boolean(params.emailVerified);
+  const isBootstrapAdmin =
+    Boolean(ADMIN_BOOTSTRAP_EMAIL) &&
+    params.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL &&
+    Boolean(params.emailVerified);
 
   if (!user) {
     user = {
@@ -699,7 +871,7 @@ function ensureUserRecords(params: {
     });
   }
 
-  saveDatabase();
+  saveDatabase(false, true);
   return user;
 }
 
@@ -1206,7 +1378,11 @@ async function ensureVideoFile(id: string, quality: string): Promise<string> {
   const g = 14 + ((hueOffset * 2) % 20);
   const b = 10 + ((hueOffset * 3) % 18);
 
-  await execFileAsync('/usr/bin/ffmpeg', [
+  const ffmpegBin =
+    String(process.env.FFMPEG_PATH || '').trim() ||
+    (fs.existsSync('/usr/bin/ffmpeg') ? '/usr/bin/ffmpeg' : 'ffmpeg');
+
+  await execFileAsync(ffmpegBin, [
     '-y',
     '-f',
     'lavfi',
@@ -1239,32 +1415,87 @@ async function ensureVideoFile(id: string, quality: string): Promise<string> {
 }
 
 async function startServer() {
-  if (firestoreStore) {
-    try {
-      const cloudSnapshot = await firestoreStore.load();
-      if (cloudSnapshot) {
-        db = {
-          ...createInitialDatabase(),
-          ...cloudSnapshot,
-          sessions: [],
-          password_resets: [],
-          two_factor_challenges: [],
-        } as DatabaseSchema;
-        firestoreActive = true;
-        console.log('PAMZ application database loaded from Firestore.');
-      } else {
-        console.log('Firestore is reachable; waiting for the first protected admin backup import.');
-      }
-    } catch (err) {
-      console.error('Unable to load Firestore snapshot; starting in local recovery mode:', err);
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.trim().length < 16) {
+      console.warn(
+        '[PAMZ WARN] SESSION_SECRET is missing or shorter than 16 characters in production. Set a strong secret so sessions and download links remain valid and secure across restarts.'
+      );
+    }
+    if (!isCloudinaryConfigured()) {
+      console.warn(
+        '[PAMZ WARN] Cloudinary credentials are not set. Admin uploads will use local disk storage (ephemeral on free PaaS containers).'
+      );
     }
   }
 
   const app = express();
-  app.set('trust proxy', 1);
-  app.use((_req, res, next) => {
+  app.set('trust proxy', true);
+  const allowedCorsOrigins = getAllowedCorsOrigins();
+
+  let startupRestorePromise: Promise<void> | null = null;
+  const waitForStartupRestore = async () => {
+    if (!startupRestorePromise) return;
+    await Promise.race([
+      startupRestorePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+    ]);
+  };
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (
+      req.path === '/api/health' ||
+      req.path.startsWith('/api/bootstrap') ||
+      req.path.startsWith('/api/auth/') ||
+      req.path === '/api/sync/status'
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+
+    const reqOrigin = req.headers.origin;
+    if (reqOrigin) {
+      let parsedOrigin: URL | null = null;
+      let normalizedOrigin = '';
+      try {
+        parsedOrigin = new URL(reqOrigin);
+        normalizedOrigin =
+          parsedOrigin.origin && parsedOrigin.origin !== 'null'
+            ? parsedOrigin.origin
+            : `${parsedOrigin.protocol}//${parsedOrigin.host}`;
+      } catch {
+        normalizedOrigin = '';
+      }
+      const rawHost = String(req.get('x-forwarded-host') || req.get('host') || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const isSameHostOrigin =
+        Boolean(parsedOrigin && rawHost) &&
+        (parsedOrigin!.protocol === 'http:' || parsedOrigin!.protocol === 'https:') &&
+        parsedOrigin!.host.toLowerCase() === rawHost;
+      const isAllowed =
+        Boolean(normalizedOrigin) &&
+        (isSameHostOrigin ||
+          allowedCorsOrigins.has(normalizedOrigin) ||
+          isNativeAppOrigin(reqOrigin) ||
+          isDevLoopbackOrigin(normalizedOrigin));
+
+      if (isAllowed) {
+        res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
+        res.setHeader('Access-Control-Max-Age', '86400');
+      }
+      if (req.method === 'OPTIONS') {
+        if (isAllowed) {
+          return res.status(204).end();
+        }
+        return res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+      }
+    }
     next();
   });
   app.use(express.json({ limit: '50mb' }));
@@ -1278,12 +1509,24 @@ async function startServer() {
 
   // Health probe
   app.get('/api/health', (_req, res) => {
-    res.json({
+    const cloudinaryMedia = isCloudinaryConfigured();
+    const remoteDbSync = isRemoteDbSyncEnabled();
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/json').json({
       ok: true,
+      service: 'pamz-music-library-backend',
+      mode: process.env.NODE_ENV || 'development',
       uptimeSec: Math.round(process.uptime()),
       storageBytes: fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0,
-      storageMode: firestoreActive ? 'firestore' : 'local-recovery',
-      firestoreConfigured: Boolean(firestoreStore),
+      persistence: {
+        cloudinaryMedia,
+        remoteDbSync,
+        requireCloudinaryMedia: isCloudinaryRequiredForMedia(),
+        ephemeralDiskRisk: Boolean(
+          (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && (!cloudinaryMedia || !remoteDbSync)
+        ),
+        lastRemoteSyncAt,
+      },
     });
   });
 
@@ -1346,7 +1589,13 @@ async function startServer() {
       const quality = typeof req.query.quality === 'string' ? req.query.quality : '720p';
       const filePath = await ensureVideoFile(id, quality);
       streamFileWithRange(req, res, filePath, 'video/mp4');
-    } catch (err) {
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'ENOENT') {
+        return res.status(503).json({
+          error: 'Video synthesis binary unavailable on host. Upload video streams directly to Cloudinary.',
+        });
+      }
       console.error('Video stream error:', err);
       res.status(500).json({ error: 'Unable to stream video' });
     }
@@ -1708,7 +1957,7 @@ async function startServer() {
       sessionKey: sid,
       environment: 'production',
     });
-    saveDatabase();
+    saveDatabase(false, true);
 
     res.status(201).json({
       token: signSessionToken(sid, uid),
@@ -1802,7 +2051,7 @@ async function startServer() {
       dedupeKey: `login:${user.uid}`,
       cooldownMs: 30_000,
     });
-    saveDatabase();
+    saveDatabase(false, true);
 
     res.json({
       token: signSessionToken(sid, user.uid),
@@ -1851,7 +2100,7 @@ async function startServer() {
       dedupeKey: `login:${user.uid}`,
       cooldownMs: 30_000,
     });
-    saveDatabase();
+    saveDatabase(false, true);
 
     res.json({
       token: signSessionToken(sid, user.uid),
@@ -1860,20 +2109,26 @@ async function startServer() {
   });
 
   app.post('/api/auth/firebase-sync', async (req, res) => {
-    const authCtx = await resolveAuthUser(req);
-    if (!authCtx) {
-      return res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
+    try {
+      await waitForStartupRestore();
+      const authCtx = await resolveAuthUser(req);
+      if (!authCtx) {
+        return res.status(401).json({ error: 'Invalid or expired Google sign-in token. Please sign in again.' });
+      }
+      recordAnalyticsEvent({
+        type: 'user_login',
+        actorUid: authCtx.user.uid,
+        sessionKey: `google:${authCtx.user.uid}`,
+        environment: 'production',
+        dedupeKey: `login:${authCtx.user.uid}`,
+        cooldownMs: 60_000,
+      });
+      saveDatabase(false, true);
+      res.json({ user: sanitizeUser(authCtx.user) });
+    } catch (err) {
+      console.error('Firebase sync error:', err);
+      res.status(500).json({ error: 'Unable to complete Google sign-in sync.' });
     }
-    recordAnalyticsEvent({
-      type: 'user_login',
-      actorUid: authCtx.user.uid,
-      sessionKey: `google:${authCtx.user.uid}`,
-      environment: 'production',
-      dedupeKey: `login:${authCtx.user.uid}`,
-      cooldownMs: 60_000,
-    });
-    saveDatabase();
-    res.json({ user: sanitizeUser(authCtx.user) });
   });
 
   app.post('/api/auth/recover', async (req, res) => {
@@ -1939,7 +2194,7 @@ async function startServer() {
     user.passwordSalt = salt;
     user.updatedAt = new Date().toISOString();
     db.password_resets = db.password_resets.filter((r) => r.email !== normEmail);
-    saveDatabase();
+    saveDatabase(false, true);
     res.json({ ok: true, message: 'Password updated successfully. You can now sign in.' });
   });
 
@@ -1960,7 +2215,7 @@ async function startServer() {
     authCtx.user.passwordHash = hash;
     authCtx.user.passwordSalt = salt;
     authCtx.user.updatedAt = new Date().toISOString();
-    saveDatabase();
+    saveDatabase(false, true);
     res.json({ ok: true });
   });
 
@@ -2035,15 +2290,17 @@ async function startServer() {
     db.reading_progress = db.reading_progress.filter((rp) => rp.userId !== uid);
     db.notifications = db.notifications.filter((n) => n.userId !== uid);
     db.sync_operations = db.sync_operations.filter((op) => op.userId !== uid);
-    saveDatabase(true);
+    saveDatabase(true, true);
     res.json({ ok: true });
   });
 
   // --- BOOTSTRAP & SEARCH ---
   app.get('/api/bootstrap', async (req, res) => {
-    const authCtx = await resolveAuthUser(req);
-    const appSettings = db.app_settings[0] || INITIAL_APP_SETTINGS;
-    const country = typeof req.query.country === 'string' ? req.query.country.toUpperCase() : 'GLOBAL';
+    try {
+      await waitForStartupRestore();
+      const authCtx = await resolveAuthUser(req);
+      const appSettings = db.app_settings[0] || INITIAL_APP_SETTINGS;
+      const country = typeof req.query.country === 'string' ? req.query.country.toUpperCase() : 'GLOBAL';
 
     if (!authCtx && !appSettings.guestBrowsingEnabled) {
       return res.json({
@@ -2118,6 +2375,10 @@ async function startServer() {
       readingProgress: uid ? db.reading_progress.filter((r) => r.userId === uid) : [],
       notifications: uid ? db.notifications.filter((n) => n.userId === uid) : [],
     });
+    } catch (err) {
+      console.error('Bootstrap error:', err);
+      res.status(500).json({ error: 'Unable to load catalog configuration.' });
+    }
   });
 
   app.get('/api/sync/status', (_req, res) => {
@@ -3075,6 +3336,12 @@ async function startServer() {
         createdAt: now,
       });
     } else {
+      if (isCloudinaryRequiredForMedia()) {
+        return res.status(503).json({
+          error:
+            'Persistent Cloudinary storage is required in this deployment. Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+        });
+      }
       const target = path.resolve(UPLOADS_DIR, uniqueName);
       if (!target.startsWith(UPLOADS_DIR + path.sep)) {
         return res.status(400).json({ error: 'Invalid avatar path.' });
@@ -3845,7 +4112,7 @@ async function startServer() {
     if (!admin) return;
     const target = db.users.find((u) => u.uid === req.params.uid);
     if (!target) return res.status(404).json({ error: 'User not found' });
-    if (target.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL) {
+    if (Boolean(ADMIN_BOOTSTRAP_EMAIL) && target.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL) {
       return res.status(403).json({ error: 'Primary Super Admin account cannot be modified or suspended.' });
     }
     const { role, status } = req.body || {};
@@ -3926,7 +4193,28 @@ async function startServer() {
       localUploadsCount: db.media_assets.filter((a) => a.storageProvider !== 'cloudinary').length,
       totalAssetBytes: db.media_assets.reduce((acc, a) => acc + Math.max(0, Number(a.sizeBytes) || 0), 0),
     });
-    res.json(status);
+    res.json({
+      ...status,
+      remoteDbSyncEnabled: isRemoteDbSyncEnabled(),
+      requireCloudinaryMedia: isCloudinaryRequiredForMedia(),
+      lastRemoteSyncAt,
+      lastRemoteSyncError,
+    });
+  });
+
+  app.post('/api/admin/cloud-db/sync', async (req, res) => {
+    const admin = await requireRoles(req, res, ['admin']);
+    if (!admin) return;
+    if (!isCloudinaryConfigured()) {
+      return res.status(503).json({ error: 'Cloudinary credentials are not configured.' });
+    }
+    const snapshotBuf = Buffer.from(JSON.stringify(db), 'utf8');
+    const result = await uploadDatabaseSnapshotToCloudinary(snapshotBuf);
+    lastRemoteSyncAt = new Date().toISOString();
+    lastRemoteSyncError = null;
+    recordAudit(admin.uid, admin.email, `Synchronized persistent database snapshot to Cloudinary (${result.bytes} bytes)`, 'system', 'cloud_db_sync');
+    saveDatabase();
+    res.json({ ok: true, ...result, syncedAt: lastRemoteSyncAt });
   });
 
   const handleSignUploadRequest = async (req: express.Request, res: express.Response) => {
@@ -4025,6 +4313,12 @@ async function startServer() {
         createdAt: new Date().toISOString(),
       };
     } else {
+      if (isCloudinaryRequiredForMedia()) {
+        return res.status(503).json({
+          error:
+            'Persistent Cloudinary storage is required in this deployment. Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+        });
+      }
       const target = path.resolve(UPLOADS_DIR, uniqueName);
       if (!target.startsWith(UPLOADS_DIR + path.sep)) {
         return res.status(400).json({ error: 'Invalid upload filename.' });
@@ -4108,6 +4402,12 @@ async function startServer() {
           createdAt: new Date().toISOString(),
         };
       } else {
+        if (isCloudinaryRequiredForMedia()) {
+          return res.status(503).json({
+            error:
+              'Persistent Cloudinary storage is required in this deployment. Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+          });
+        }
         const target = path.resolve(UPLOADS_DIR, uniqueName);
         if (!target.startsWith(UPLOADS_DIR + path.sep)) {
           return res.status(400).json({ error: 'Invalid upload filename.' });
@@ -4145,6 +4445,12 @@ async function startServer() {
   app.post('/api/admin/upload-jobs', async (req, res) => {
     const staff = await requireRoles(req, res, ['admin', 'editor']);
     if (!staff) return;
+    if (isCloudinaryRequiredForMedia() && !isCloudinaryConfigured()) {
+      return res.status(503).json({
+        error:
+          'Persistent Cloudinary storage is required in this deployment. Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.',
+      });
+    }
     const { filename, mimeType, totalBytes } = req.body || {};
     if (typeof filename !== 'string' || !filename.trim()) {
       return res.status(400).json({ error: 'Filename is required.' });
@@ -4374,15 +4680,29 @@ async function startServer() {
       return res.status(400).json({ error: 'Invalid backup archive payload.' });
     }
     const restorableKeys: Array<keyof DatabaseSchema> = [
-      'users', 'user_profiles', 'user_settings', 'user_roles', 'permissions',
-      'artists', 'music_categories', 'albums', 'songs', 'lyrics', 'playlists',
-      'playlist_items', 'movies', 'movie_categories', 'videos', 'series',
-      'seasons', 'episodes', 'books', 'audiobooks', 'podcasts',
-      'podcast_episodes', 'downloads', 'favorites', 'watch_history',
-      'listening_history', 'reading_progress', 'media_assets', 'upload_jobs',
-      'sync_operations', 'banners', 'app_pages', 'ui_configuration',
-      'app_settings', 'advertisements', 'ad_settings', 'analytics_events',
-      'notifications', 'reports', 'audit_logs', 'content_rights', 'admin_users',
+      'artists',
+      'music_categories',
+      'albums',
+      'songs',
+      'lyrics',
+      'movies',
+      'videos',
+      'movie_categories',
+      'series',
+      'seasons',
+      'episodes',
+      'books',
+      'audiobooks',
+      'podcasts',
+      'podcast_episodes',
+      'banners',
+      'app_pages',
+      'ui_configuration',
+      'app_settings',
+      'advertisements',
+      'content_rights',
+      'user_roles',
+      'permissions',
     ];
     let restoredCollections = 0;
     for (const key of restorableKeys) {
@@ -4391,30 +4711,28 @@ async function startServer() {
         restoredCollections += 1;
       }
     }
-    // Runtime sessions, password resets and two-factor challenges are intentionally
-    // excluded from backups and are never restored to persistent cloud storage.
-    db.sessions = [];
-    db.password_resets = [];
-    db.two_factor_challenges = [];
     recordAudit(admin.uid, admin.email, `Restored backup (${restoredCollections} collections)`, 'system', 'restore');
-    saveDatabase(false, false);
+    saveDatabase();
+    res.json({ ok: true, restoredCollections });
+  });
 
-    let firestorePersisted = false;
-    if (firestoreStore) {
-      try {
-        await firestoreStore.save(JSON.parse(JSON.stringify(db)) as Record<string, unknown>);
-        firestoreActive = true;
-        firestorePersisted = true;
-      } catch (err) {
-        console.error('Firestore backup migration failed:', err);
-        return res.status(503).json({
-          error: 'The backup was restored in the current server session, but Firestore migration failed. Your downloaded backup remains safe; check Render credentials and retry.',
-          restoredCollections,
-          firestorePersisted: false,
-        });
-      }
+  // --- API 404 GUARD & JSON ERROR MIDDLEWARE ---
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!err) return next();
+    const typedErr = err as { type?: string; status?: number };
+    if (err instanceof SyntaxError && (typedErr.type === 'entity.parse.failed' || typedErr.status === 400)) {
+      return res.status(400).json({ error: 'Invalid JSON request body.' });
     }
-    res.json({ ok: true, restoredCollections, firestorePersisted });
+    if (typedErr.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Request payload exceeds size limit.' });
+    }
+    console.error('Unhandled server error:', err);
+    if (res.headersSent) return next(err);
+    return res.status(500).json({ error: 'Internal server error' });
   });
 
   const httpServer = http.createServer(app);
@@ -4422,6 +4740,7 @@ async function startServer() {
   // --- VITE / STATIC SERVING ---
   if (process.env.PAMZ_API_ONLY !== 'true') {
     if (process.env.NODE_ENV !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: {
           middlewareMode: true,
@@ -4434,25 +4753,56 @@ async function startServer() {
       app.use(vite.middlewares);
     } else {
       const distDir = path.resolve(ROOT_DIR, 'dist');
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.resolve(distDir, 'index.html'));
+      const indexHtmlPath = path.resolve(distDir, 'index.html');
+      app.use(
+        express.static(distDir, {
+          setHeaders: (res, filePath) => {
+            const base = path.basename(filePath);
+            if (base === 'sw.js' || base === 'registerSW.js' || base === 'index.html') {
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            }
+          },
+        })
+      );
+      app.get('*', (req, res) => {
+        if (req.path === '/api' || req.path.startsWith('/api/') || req.path === '/uploads' || req.path.startsWith('/uploads/')) {
+          return res.status(404).json({ error: 'API endpoint not found' });
+        }
+        if (!fs.existsSync(indexHtmlPath)) {
+          return res.status(503).send('Production build missing. Run npm run build first.');
+        }
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.sendFile(indexHtmlPath);
       });
     }
   }
+
+  startupRestorePromise = Promise.race([
+    restoreDatabaseFromCloudinaryIfFresh(),
+    new Promise<void>((resolve) => setTimeout(resolve, 8000)),
+  ]);
 
   const port = Number(process.env.PORT || 3000);
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`PAMZ MUSIC & LIBRARY server running on http://localhost:${port}`);
   });
 
-  const shutdown = () => {
-    httpServer.close(() => {
-      void firestoreWriteQueue.finally(() => process.exit(0));
-    });
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try {
+      await Promise.race([
+        flushRemoteDatabaseSync(),
+        new Promise((resolve) => setTimeout(resolve, 6000)),
+      ]);
+    } catch {
+      // non-fatal shutdown sync guard
+    }
+    httpServer.close(() => process.exit(0));
   };
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 }
 
 startServer().catch((err) => {

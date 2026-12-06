@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { onAuthStateChanged, onIdTokenChanged, signOut } from 'firebase/auth';
 import {
   Bell,
   BookOpen,
@@ -75,6 +75,7 @@ import {
   runHybridSyncBatch,
   syncOfflineAdminVaultQueue,
 } from './services/syncEngine.ts';
+import { fetchWithRetry, parseJsonSafe } from './utils/api.ts';
 import type {
   ActiveAudioTrack,
   AdSettings,
@@ -432,32 +433,21 @@ export default function App() {
       if (token) headers.Authorization = `Bearer ${token}`;
 
       const country = countryOverride || profile?.country || 'GLOBAL';
-      const bootstrapUrl = `/api/bootstrap?country=${encodeURIComponent(country)}`;
-      let resp: Response | undefined;
-      let lastNetworkError: unknown;
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        try {
-          resp = await fetch(bootstrapUrl, { headers });
-          if (![502, 503, 504].includes(resp.status) || attempt === 2) break;
-        } catch (error) {
-          lastNetworkError = error;
-          if (attempt === 2) {
-            throw new Error('PAMZ could not reach its server. Check your internet connection and retry.');
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+      const resp = await fetchWithRetry(
+        `/api/bootstrap?country=${encodeURIComponent(country)}`,
+        { headers },
+        { retries: 3, timeoutMs: 15000 }
+      );
+      const parsed = await parseJsonSafe<Record<string, any>>(resp);
+      await recordNetworkBytes('download', new TextEncoder().encode(parsed.rawText).length);
+      if (!resp.ok || !parsed.ok || !parsed.data) {
+        const msg =
+          (parsed.data && typeof parsed.data.error === 'string' && parsed.data.error) ||
+          parsed.errorMessage ||
+          `Server returned ${resp.status} while loading configuration.`;
+        throw new Error(msg);
       }
-      if (!resp) {
-        throw lastNetworkError instanceof Error
-          ? lastNetworkError
-          : new Error('PAMZ server did not respond. Please retry.');
-      }
-      if (!resp.ok) {
-        throw new Error(`Server returned ${resp.status} while loading configuration.`);
-      }
-      const rawText = await resp.text();
-      await recordNetworkBytes('download', new TextEncoder().encode(rawText).length);
-      const data = JSON.parse(rawText);
+      const data = parsed.data;
 
       if (data.syncRevision) syncRevisionRef.current = data.syncRevision;
       if (data.appSettings) setAppSettings(data.appSettings);
@@ -563,29 +553,28 @@ export default function App() {
     await refreshSavedLyrics();
     await refreshVaultBlobs();
 
+    // Non-blocking Firestore connectivity check (never brick Express catalog if Firestore WebChannel lags)
+    void testConnection().catch(() => false);
+
     try {
-      const [fbOk] = await Promise.all([testConnection(), fetchBootstrap(null)]);
-      if (!fbOk) {
-        const hasOfflineSnap = await applyOfflineSnapshot();
-        if (hasOfflineSnap) {
-          window.setTimeout(() => setBooting(false), 350);
-          return;
-        }
-        setBootError('Unable to reach cloud database services. Check your network connection and retry.');
-        return;
-      }
-      window.setTimeout(() => setBooting(false), 450);
+      await fetchBootstrap(null);
+      window.setTimeout(() => setBooting(false), 350);
     } catch (err) {
       const hasOfflineSnap = await applyOfflineSnapshot();
-      if (hasOfflineSnap && !navigator.onLine) {
-        window.setTimeout(() => setBooting(false), 350);
+      if (hasOfflineSnap) {
+        window.setTimeout(() => {
+          setBooting(false);
+          showToast('Server temporarily unreachable — opened your cached Offline Vault.');
+        }, 300);
         return;
       }
       setBootError(
-        err instanceof Error ? err.message : 'Network error while connecting to PAMZ servers.'
+        err instanceof Error
+          ? err.message
+          : 'Unable to reach PAMZ servers. Check your internet connection or wait a few seconds for server wake-up and retry.'
       );
     }
-  }, [applyOfflineSnapshot, fetchBootstrap, refreshSavedLyrics, refreshVaultBlobs]);
+  }, [applyOfflineSnapshot, fetchBootstrap, refreshSavedLyrics, refreshVaultBlobs, showToast]);
 
   useEffect(() => {
     runStartupSequence();
@@ -605,40 +594,58 @@ export default function App() {
     }
   }, [operatingMode, isNavigatorOnline]);
 
-  // Restore Firebase Google Sign-In session automatically on launch if active
+  // Restore & refresh Firebase Google Sign-In session automatically on launch and token renewal
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser && !authToken && navigator.onLine) {
-        try {
-          const idToken = await fbUser.getIdToken();
-          const resp = await fetch('/api/auth/firebase-sync', {
+    const syncFbSession = async (fbUser: import('firebase/auth').User | null, forceRefresh = false) => {
+      if (!fbUser || !navigator.onLine) return;
+      try {
+        const idToken = await fbUser.getIdToken(forceRefresh);
+        if (!forceRefresh && authToken === idToken) return;
+        const resp = await fetchWithRetry(
+          '/api/auth/firebase-sync',
+          {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${idToken}`,
             },
-          });
-          if (resp.ok) {
-            const syncData = await resp.json();
-            setAuthToken(idToken);
-            setIsGuest(false);
-            setShowAuthScreen(false);
-            const bootstrapData = await fetchBootstrap(idToken);
-            const syncedUser = bootstrapData?.user || syncData?.user;
-            if (syncedUser) {
-              syncFirebaseUserProfileToFirestore(
-                syncedUser,
-                bootstrapData?.profile || null,
-                bootstrapData?.userSettings || null
-              ).catch(() => {});
-            }
+          },
+          { retries: 2, timeoutMs: 12000 }
+        );
+        const parsed = await parseJsonSafe<{ user?: UserAccount }>(resp);
+        if (resp.ok && parsed.data?.user) {
+          setAuthToken(idToken);
+          setIsGuest(false);
+          setShowAuthScreen(false);
+          const bootstrapData = await fetchBootstrap(idToken);
+          const syncedUser = bootstrapData?.user || parsed.data.user;
+          if (syncedUser) {
+            syncFirebaseUserProfileToFirestore(
+              syncedUser,
+              bootstrapData?.profile || null,
+              bootstrapData?.userSettings || null
+            ).catch(() => {});
           }
-        } catch {
-          // ignore if token sync fails cleanly offline
         }
+      } catch {
+        // ignore cleanly if offline or server waking up
+      }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser && !authToken) {
+        void syncFbSession(fbUser, false);
       }
     });
-    return () => unsub();
+    const unsubToken = onIdTokenChanged(auth, (fbUser) => {
+      if (fbUser && authToken) {
+        void syncFbSession(fbUser, false);
+      }
+    });
+    return () => {
+      unsubAuth();
+      unsubToken();
+    };
   }, [authToken, fetchBootstrap]);
 
   // Trigger Hybrid Cloud <-> Device Sync when returning online (without interrupting playback)
@@ -2038,12 +2045,14 @@ export default function App() {
         onRetry={runStartupSequence}
         onContinueOffline={async () => {
           const ok = await applyOfflineSnapshot();
-          if (ok) {
-            setBootError(null);
-            setBooting(false);
-          } else {
-            showToast('No offline vault snapshot saved on this device yet.');
+          if (!ok) {
+            setIsGuest(true);
+            setRequiresAuth(false);
+            setSyncStatusLabel('OFFLINE');
+            showToast('Opened local device & offline mode.');
           }
+          setBootError(null);
+          setBooting(false);
         }}
       />
     );

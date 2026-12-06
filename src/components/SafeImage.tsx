@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Disc3 } from 'lucide-react';
+import { resolveApiUrl } from '../utils/api.ts';
 
 interface SafeImageProps {
   src?: string;
@@ -33,13 +34,15 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
 
+  const resolvedSrc = src ? resolveApiUrl(src) : src;
+
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+  }, [resolvedSrc]);
 
-  const safe = isSafeImageSrc(src);
+  const safe = isSafeImageSrc(resolvedSrc);
 
-  if (!safe || !src || failed) {
+  if (!safe || !resolvedSrc || failed) {
     return (
       <div
         role="img"
@@ -58,7 +61,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

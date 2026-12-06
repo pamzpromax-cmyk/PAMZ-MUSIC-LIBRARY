@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ActiveAudioTrack, Book, Playlist } from '../types.ts';
+import { resolveApiUrl } from '../utils/api.ts';
 import { SafeImage } from './SafeImage.tsx';
 
 function formatTime(sec: number): string {
@@ -199,7 +200,7 @@ export const PersistentAudioEngine: React.FC<AudioPlayerProps> = ({
     <>
       <audio
         ref={audioRef}
-        src={track.streamUrl}
+        src={resolveApiUrl(track.streamUrl)}
         loop={repeatMode === 'one'}
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
@@ -653,9 +654,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   if (!media) return null;
 
   const isLocalBlobOrDevice = media.mediaType === 'device_video' || media.streamUrl.startsWith('blob:');
+  const baseStreamUrl = isLocalBlobOrDevice ? media.streamUrl : resolveApiUrl(media.streamUrl);
   const resolvedUrl = isLocalBlobOrDevice
-    ? media.streamUrl
-    : `${media.streamUrl}${media.streamUrl.includes('?') ? '&' : '?'}quality=${resolution}`;
+    ? baseStreamUrl
+    : `${baseStreamUrl}${baseStreamUrl.includes('?') ? '&' : '?'}quality=${resolution}`;
 
   return (
     <div className="fixed inset-0 z-50 bg-black text-white flex flex-col">
@@ -779,7 +781,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           className="max-h-full max-w-full w-full rounded-2xl border border-white/10 shadow-2xl"
         >
           {media.captionsUrl && (
-            <track kind="subtitles" src={media.captionsUrl} srcLang="en" label="English" default />
+            <track kind="subtitles" src={resolveApiUrl(media.captionsUrl)} srcLang="en" label="English" default />
           )}
         </video>
 

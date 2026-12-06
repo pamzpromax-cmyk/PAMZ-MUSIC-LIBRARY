@@ -1223,7 +1223,179 @@ async function runTests() {
     );
     console.log('✓ Case 24 passed: CMS counter integrity, production 2FA secrecy & cascade account deletion verified');
 
-    console.log('\nALL 24 DATABASE, RBAC, CLOUDINARY STORAGE, E2E WORKFLOW, HYBRID SYNC & SECURITY REGRESSION TESTS PASSED.');
+    // CASE 25: Production native node startup, CORS allowlist, /api 404 JSON guard & malformed JSON error handling
+    await stopApiServer(server);
+    const prodProc = spawn(process.execPath, ['server.ts'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        PORT: String(TEST_PORT),
+        PAMZ_DB_PATH: TEST_DB_PATH,
+        PAMZ_UPLOADS_DIR: TEST_UPLOADS_DIR,
+        PAMZ_API_ONLY: 'true',
+        SESSION_SECRET: SESSION_SECRET,
+        CORS_ORIGINS: 'https://pamz-frontend.pages.dev',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    server = prodProc;
+    await waitForHealth();
+
+    const prodHealth = await reqJson('/api/health');
+    assert.equal(prodHealth.status, 200);
+    assert.equal(prodHealth.data.mode, 'production', 'Case 25a: Native node server.ts boots in production mode');
+
+    const apiMissing = await reqJson('/api/nonexistent-route');
+    assert.equal(apiMissing.status, 404);
+    assert.equal(apiMissing.data.error, 'API endpoint not found', 'Case 25b: Unknown /api/* returns 404 JSON');
+
+    const badJsonResp = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"email": bad_json',
+    });
+    assert.equal(badJsonResp.status, 400, 'Case 25c: Malformed JSON returns 400 JSON error');
+
+    const allowedCorsPreflight = await fetch(`${BASE_URL}/api/bootstrap`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://pamz-frontend.pages.dev' },
+    });
+    assert.equal(allowedCorsPreflight.status, 204);
+    assert.equal(
+      allowedCorsPreflight.headers.get('access-control-allow-origin'),
+      'https://pamz-frontend.pages.dev',
+      'Case 25d: Allowed CORS origin receives ACAO header'
+    );
+
+    const blockedCorsPreflight = await fetch(`${BASE_URL}/api/bootstrap`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil-attacker.example' },
+    });
+    assert.equal(blockedCorsPreflight.status, 403);
+    assert.equal(
+      blockedCorsPreflight.headers.get('access-control-allow-origin'),
+      null,
+      'Case 25e: Disallowed CORS origin is rejected with 403 and no ACAO'
+    );
+    console.log('✓ Case 25 passed: Native production node server.ts, CORS allowlist, /api 404 guard & malformed JSON handling verified');
+
+    // CASE 26: Render Free Plan persistence flags, ephemeral upload guard & /api/admin/cloud-db/sync RBAC
+    await stopApiServer(server);
+    server = startApiServer(SESSION_SECRET, {
+      NODE_ENV: 'production',
+      REQUIRE_CLOUDINARY_MEDIA: 'true',
+      PAMZ_CLOUDINARY_DB_SYNC: 'true',
+    });
+    await waitForHealth();
+
+    const freePlanHealth = await reqJson('/api/health');
+    assert.equal(freePlanHealth.status, 200);
+    assert.equal(freePlanHealth.data.persistence.requireCloudinaryMedia, true);
+    assert.equal(freePlanHealth.data.persistence.ephemeralDiskRisk, true, 'Case 26a: Health accurately flags ephemeral risk when Cloudinary is unset');
+
+    // Editor trying local upload when REQUIRE_CLOUDINARY_MEDIA=true -> 503 (never writes to ephemeral disk)
+    const blockedUpload = await reqJson('/api/admin/upload', {
+      method: 'POST',
+      token: editorToken,
+      body: {
+        filename: 'ephemeral_test.png',
+        mimeType: 'image/png',
+        base64Data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      },
+    });
+    assert.equal(blockedUpload.status, 503, 'Case 26b: Ephemeral disk upload blocked when REQUIRE_CLOUDINARY_MEDIA=true');
+
+    // Normal/Editor user cannot call /api/admin/cloud-db/sync -> 403
+    const syncNonAdmin = await reqJson('/api/admin/cloud-db/sync', {
+      method: 'POST',
+      token: editorToken,
+    });
+    assert.equal(syncNonAdmin.status, 403, 'Case 26c: Only Super Admin can trigger cloud DB sync');
+
+    // Admin calling /api/admin/cloud-db/sync without Cloudinary keys -> 503 cleanly
+    const syncAdminNoKeys = await reqJson('/api/admin/cloud-db/sync', {
+      method: 'POST',
+      token: superToken,
+    });
+    assert.equal(syncAdminNoKeys.status, 503, 'Case 26d: Cloud DB sync returns 503 cleanly when Cloudinary keys unset');
+    console.log('✓ Case 26 passed: Render Free Plan persistence guards & /api/admin/cloud-db/sync RBAC verified');
+
+    // CASE 27: Development loopback CORS convenience vs strict production CORS & ADMIN_BOOTSTRAP_EMAIL="disabled"
+    const prodBlockedLocalhostCors = await fetch(`${BASE_URL}/api/health`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:5173' },
+    });
+    assert.equal(prodBlockedLocalhostCors.status, 403, 'Case 27a: Production rejects unlisted localhost:5173 CORS preflight');
+    assert.equal(prodBlockedLocalhostCors.headers.get('access-control-allow-origin'), null);
+
+    await stopApiServer(server);
+    server = startApiServer(SESSION_SECRET, {
+      NODE_ENV: 'development',
+      ADMIN_BOOTSTRAP_EMAIL: 'disabled',
+    });
+    await waitForHealth();
+
+    const devAllowedLocalhostCors = await fetch(`${BASE_URL}/api/health`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:5173' },
+    });
+    assert.equal(devAllowedLocalhostCors.status, 204, 'Case 27b: Development mode allows local loopback CORS origin');
+    assert.equal(devAllowedLocalhostCors.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+
+    const devBlockedExternalCors = await fetch(`${BASE_URL}/api/health`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil-attacker.example' },
+    });
+    assert.equal(devBlockedExternalCors.status, 403, 'Case 27c: Development mode still blocks non-loopback external origins');
+    console.log('✓ Case 27 passed: Safe dev loopback CORS, strict prod CORS & ADMIN_BOOTSTRAP_EMAIL disable verified');
+
+    // CASE 28: Reverse proxy HTTPS/HTTP CORS parity, RENDER_EXTERNAL_URL, Android/Windows WebView origins & bootstrap/firebase-sync reliability
+    await stopApiServer(server);
+    server = startApiServer(SESSION_SECRET, {
+      NODE_ENV: 'production',
+      RENDER_EXTERNAL_URL: 'https://pamz-music-library.onrender.com',
+    });
+    await waitForHealth();
+
+    const proxyHostCors = await fetch(`${BASE_URL}/api/auth/firebase-sync`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://custom-proxy.example.com',
+        'X-Forwarded-Host': 'custom-proxy.example.com',
+        'X-Forwarded-Proto': 'http',
+      },
+    });
+    assert.equal(proxyHostCors.status, 204, 'Case 28a: Same-host reverse proxy CORS succeeds even when proxy hop terminates TLS');
+    assert.equal(proxyHostCors.headers.get('access-control-allow-origin'), 'https://custom-proxy.example.com');
+
+    const renderExternalCors = await fetch(`${BASE_URL}/api/bootstrap?country=GLOBAL`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://pamz-music-library.onrender.com' },
+    });
+    assert.equal(renderExternalCors.status, 204, 'Case 28b: RENDER_EXTERNAL_URL is automatically allowlisted');
+
+    const capacitorCors = await fetch(`${BASE_URL}/api/bootstrap?country=GLOBAL`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'capacitor://localhost' },
+    });
+    assert.equal(capacitorCors.status, 204, 'Case 28c: Android/Windows native WebView origin allowed');
+
+    const globalBootResp = await fetch(`${BASE_URL}/api/bootstrap?country=GLOBAL`);
+    assert.equal(globalBootResp.status, 200, 'Case 28d: /api/bootstrap?country=GLOBAL returns 200');
+    assert.equal(globalBootResp.headers.get('cache-control'), 'no-store', 'Case 28e: /api/bootstrap sets Cache-Control: no-store');
+
+    const badFirebaseSyncResp = await fetch(`${BASE_URL}/api/auth/firebase-sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer invalid.jwt.token',
+      },
+    });
+    assert.equal(badFirebaseSyncResp.status, 401, 'Case 28f: /api/auth/firebase-sync cleanly rejects invalid token with 401 JSON');
+    console.log('✓ Case 28 passed: Proxy CORS parity, RENDER_EXTERNAL_URL, WebView origins, /api/bootstrap & /api/auth/firebase-sync verified');
+
+    console.log('\nALL 28 DATABASE, RBAC, CLOUDINARY STORAGE, E2E WORKFLOW, HYBRID SYNC & CONNECTIVITY TESTS PASSED.');
   } finally {
     await stopApiServer(server);
     fs.rmSync(TEST_DIR, { recursive: true, force: true });

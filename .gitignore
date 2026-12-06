@@ -1,22 +1,22 @@
+# Dependencies & Build Outputs
 node_modules/
 build/
 dist/
+dist-server/
+dev-dist/
 coverage/
+*.tsbuildinfo
+
+# Logs & OS Metadata
 .DS_Store
 *.log
+
+# Environment Secrets
 .env*
 !.env.example
 
-# Runtime data and user uploads must never be committed
-data/*.json
-!data/pamz_db.seed.json
-data/backups/
-uploads/*
-!uploads/.gitkeep
-media_cache/*
-!media_cache/.gitkeep
-
-# Local secrets and credentials
-.env
-.env.*
-!.env.example
+# Runtime Databases, Backups & Private User Uploads (NEVER commit to GitHub)
+data/
+!data/pamz_db.example.json
+uploads/
+media_cache/

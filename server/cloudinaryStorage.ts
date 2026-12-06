@@ -411,3 +411,84 @@ export function getCloudinaryStatusSummary(counts: {
     freePlanLimits: CLOUDINARY_FREE_PLAN_LIMITS,
   };
 }
+
+const REMOTE_DB_PUBLIC_ID = 'pamz/system/pamz_db_state.json';
+
+export async function uploadDatabaseSnapshotToCloudinary(jsonBuffer: Buffer): Promise<{ version: number; bytes: number }> {
+  const client = ensureCloudinaryClient();
+  const sizeCheck = validateCloudinaryFreePlanSize(jsonBuffer.length, 'raw');
+  if (!sizeCheck.ok) {
+    throw new Error(sizeCheck.error);
+  }
+
+  const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+    const uploadStream = client.uploader.upload_stream(
+      {
+        public_id: REMOTE_DB_PUBLIC_ID,
+        resource_type: 'raw',
+        type: 'authenticated',
+        overwrite: true,
+        invalidate: true,
+        unique_filename: false,
+        use_filename: false,
+      },
+      (err, res) => {
+        if (err || !res) {
+          reject(err instanceof Error ? err : new Error(String((err as { message?: string })?.message || 'Snapshot upload failed')));
+          return;
+        }
+        resolve(res);
+      }
+    );
+    Readable.from(jsonBuffer).pipe(uploadStream);
+  });
+
+  return {
+    version: Number(result.version) || Math.floor(Date.now() / 1000),
+    bytes: Number(result.bytes) || jsonBuffer.length,
+  };
+}
+
+export async function downloadDatabaseSnapshotFromCloudinary(): Promise<Record<string, unknown> | null> {
+  if (!isCloudinaryConfigured()) return null;
+  const client = ensureCloudinaryClient();
+  let version: string | number | undefined;
+  try {
+    const resource = (await client.api.resource(REMOTE_DB_PUBLIC_ID, {
+      resource_type: 'raw',
+      type: 'authenticated',
+    })) as { version?: string | number };
+    version = resource?.version;
+  } catch (err: unknown) {
+    const httpCode = (err as { http_code?: number; error?: { http_code?: number } })?.http_code ??
+      (err as { error?: { http_code?: number } })?.error?.http_code;
+    if (httpCode === 404) {
+      return null;
+    }
+    throw err;
+  }
+
+  const signedUrl = getSignedCloudinaryDeliveryUrl({
+    publicId: REMOTE_DB_PUBLIC_ID,
+    resourceType: 'raw',
+    deliveryType: 'authenticated',
+    version,
+    expiresInSec: 120,
+  });
+
+  const parsedUrl = new URL(signedUrl);
+  if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname.endsWith('.cloudinary.com')) {
+    throw new Error('Unexpected snapshot delivery origin');
+  }
+
+  const resp = await fetch(parsedUrl.toString(), { signal: AbortSignal.timeout(10000) });
+  if (!resp.ok) {
+    if (resp.status === 404) return null;
+    throw new Error(`Snapshot download returned HTTP ${resp.status}`);
+  }
+  const parsed = (await resp.json()) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed as Record<string, unknown>;
+}

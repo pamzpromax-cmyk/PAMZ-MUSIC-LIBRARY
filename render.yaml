@@ -1,0 +1,32 @@
+# Render Blueprint — Free Web Service Configuration (Zero Paid Services / No Credit Card Required)
+services:
+  - type: web
+    name: pamz-music-library
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PAMZ_CLOUDINARY_DB_SYNC
+        value: "true"
+      - key: REQUIRE_CLOUDINARY_MEDIA
+        value: "true"
+      - key: APP_URL
+        sync: false
+      - key: ADMIN_BOOTSTRAP_EMAIL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

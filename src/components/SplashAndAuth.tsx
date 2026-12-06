@@ -19,6 +19,7 @@ import { auth, googleProvider } from '../firebase.ts';
 import { searchCountries } from '../data/countries.ts';
 import { BRAND_IMAGES } from '../data/initialStore.ts';
 import type { AppSettings, UiConfiguration, UserAccount } from '../types.ts';
+import { fetchWithRetry, parseJsonSafe } from '../utils/api.ts';
 import { SafeImage } from './SafeImage.tsx';
 
 interface SplashScreenProps {
@@ -183,16 +184,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken();
-      const resp = await fetch('/api/auth/firebase-sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
+      const resp = await fetchWithRetry(
+        '/api/auth/firebase-sync',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
         },
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Google sign-in verification failed.');
-      onAuthenticated(idToken, data.user);
+        { retries: 2, timeoutMs: 12000 }
+      );
+      const parsed = await parseJsonSafe<{ error?: string; user?: UserAccount }>(resp);
+      if (!resp.ok || !parsed.ok || !parsed.data?.user) {
+        throw new Error(parsed.data?.error || parsed.errorMessage || `Google sign-in verification failed (${resp.status}).`);
+      }
+      onAuthenticated(idToken, parsed.data.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google Sign-In failed or was cancelled.');
     } finally {
@@ -208,13 +215,21 @@ export const AuthView: React.FC<AuthViewProps> = ({
     try {
       if (mode === 'login') {
         persistRememberEmail(email);
-        const resp = await fetch('/api/auth/login', {
+        const resp = await fetchWithRetry('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Sign in failed.');
+        const parsed = await parseJsonSafe<{
+          error?: string;
+          requires2fa?: boolean;
+          challengeToken?: string;
+          preview2faCode?: string;
+          token?: string;
+          user?: UserAccount;
+        }>(resp);
+        if (!resp.ok || !parsed.data) throw new Error(parsed.data?.error || `Sign in failed (${resp.status}).`);
+        const data = parsed.data;
         if (data.requires2fa && data.challengeToken) {
           setChallengeToken(data.challengeToken);
           setPreviewCode(data.preview2faCode || null);
@@ -222,48 +237,53 @@ export const AuthView: React.FC<AuthViewProps> = ({
           setMode('2fa');
           return;
         }
+        if (!data.token || !data.user) throw new Error('Invalid authentication response.');
         onAuthenticated(data.token, data.user);
       } else if (mode === '2fa') {
-        const resp = await fetch('/api/auth/verify-2fa', {
+        const resp = await fetchWithRetry('/api/auth/verify-2fa', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ challengeToken, code: twoFactorCode }),
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Two-factor verification failed.');
-        onAuthenticated(data.token, data.user);
+        const parsed = await parseJsonSafe<{ error?: string; token?: string; user?: UserAccount }>(resp);
+        if (!resp.ok || !parsed.data?.token || !parsed.data?.user) {
+          throw new Error(parsed.data?.error || 'Two-factor verification failed.');
+        }
+        onAuthenticated(parsed.data.token, parsed.data.user);
       } else if (mode === 'register') {
         persistRememberEmail(email);
-        const resp = await fetch('/api/auth/register', {
+        const resp = await fetchWithRetry('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password, displayName, country }),
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Registration failed.');
-        onAuthenticated(data.token, data.user);
+        const parsed = await parseJsonSafe<{ error?: string; token?: string; user?: UserAccount }>(resp);
+        if (!resp.ok || !parsed.data?.token || !parsed.data?.user) {
+          throw new Error(parsed.data?.error || 'Registration failed.');
+        }
+        onAuthenticated(parsed.data.token, parsed.data.user);
       } else if (mode === 'recover') {
-        const resp = await fetch('/api/auth/recover', {
+        const resp = await fetchWithRetry('/api/auth/recover', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email }),
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not initiate password recovery.');
+        const parsed = await parseJsonSafe<{ error?: string; message?: string }>(resp);
+        if (!resp.ok || !parsed.data) throw new Error(parsed.data?.error || 'Could not initiate password recovery.');
         setPreviewCode(null);
         setStatusMessage(
-          data.message || 'If an email-registered account exists, check your inbox for your 6-digit recovery code.'
+          parsed.data.message || 'If an email-registered account exists, check your inbox for your 6-digit recovery code.'
         );
         setMode('reset');
       } else if (mode === 'reset') {
-        const resp = await fetch('/api/auth/reset', {
+        const resp = await fetchWithRetry('/api/auth/reset', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, code: recoveryCode, newPassword: password }),
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Password reset failed.');
-        setStatusMessage(data.message);
+        const parsed = await parseJsonSafe<{ error?: string; message?: string }>(resp);
+        if (!resp.ok || !parsed.data) throw new Error(parsed.data?.error || 'Password reset failed.');
+        setStatusMessage(parsed.data.message || 'Password updated successfully.');
         setPreviewCode(null);
         setPassword('');
         setMode('login');
