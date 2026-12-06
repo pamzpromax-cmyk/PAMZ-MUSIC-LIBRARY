@@ -432,7 +432,26 @@ export default function App() {
       if (token) headers.Authorization = `Bearer ${token}`;
 
       const country = countryOverride || profile?.country || 'GLOBAL';
-      const resp = await fetch(`/api/bootstrap?country=${encodeURIComponent(country)}`, { headers });
+      const bootstrapUrl = `/api/bootstrap?country=${encodeURIComponent(country)}`;
+      let resp: Response | undefined;
+      let lastNetworkError: unknown;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          resp = await fetch(bootstrapUrl, { headers });
+          if (![502, 503, 504].includes(resp.status) || attempt === 2) break;
+        } catch (error) {
+          lastNetworkError = error;
+          if (attempt === 2) {
+            throw new Error('PAMZ could not reach its server. Check your internet connection and retry.');
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+      }
+      if (!resp) {
+        throw lastNetworkError instanceof Error
+          ? lastNetworkError
+          : new Error('PAMZ server did not respond. Please retry.');
+      }
       if (!resp.ok) {
         throw new Error(`Server returned ${resp.status} while loading configuration.`);
       }
