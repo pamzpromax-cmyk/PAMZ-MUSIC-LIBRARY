@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import dotenv from 'dotenv';
 import express from 'express';
+import { FirestoreSnapshotStore } from './server/firestorePersistence.ts';
 import { createServer as createViteServer } from 'vite';
 import {
   BRAND_IMAGES,
@@ -127,13 +128,34 @@ const ADMIN_BOOTSTRAP_EMAIL = 'pamzpromax@gmail.com';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 let firebaseApiKey = '';
+let firebaseProjectId = '';
+let firestoreDatabaseId = '(default)';
 try {
   if (fs.existsSync(FIREBASE_CONFIG_PATH)) {
     const rawCfg = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf8'));
     firebaseApiKey = typeof rawCfg.apiKey === 'string' ? rawCfg.apiKey : '';
+    firebaseProjectId = typeof rawCfg.projectId === 'string' ? rawCfg.projectId : '';
+    firestoreDatabaseId = typeof rawCfg.firestoreDatabaseId === 'string' ? rawCfg.firestoreDatabaseId : '(default)';
   }
 } catch {
   firebaseApiKey = '';
+  firebaseProjectId = '';
+  firestoreDatabaseId = '(default)';
+}
+
+let firestoreStore: FirestoreSnapshotStore | null = null;
+let firestoreActive = false;
+let firestoreWriteQueue: Promise<void> = Promise.resolve();
+if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  try {
+    firestoreStore = new FirestoreSnapshotStore(
+      firebaseProjectId,
+      process.env.FIRESTORE_DATABASE_ID || firestoreDatabaseId,
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
+    );
+  } catch (err) {
+    console.error('Firestore persistence is not configured:', err);
+  }
 }
 
 interface StoredUser extends UserAccount {
@@ -411,15 +433,24 @@ function loadDatabase(): DatabaseSchema {
   return fresh;
 }
 
-const db: DatabaseSchema = loadDatabase();
+let db: DatabaseSchema = loadDatabase();
 
-function saveDatabase(bumpSyncRevision = false) {
+function saveDatabase(bumpSyncRevision = false, persistRemote = true) {
   if (bumpSyncRevision) {
     db.syncRevision = new Date().toISOString();
   }
   const tmpPath = `${DB_PATH}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpPath, DB_PATH);
+
+  if (persistRemote && firestoreActive && firestoreStore) {
+    const snapshot = JSON.parse(JSON.stringify(db)) as Record<string, unknown>;
+    firestoreWriteQueue = firestoreWriteQueue
+      .then(() => firestoreStore!.save(snapshot))
+      .catch((err) => {
+        console.error('Firestore persistence write failed; local cache retained:', err);
+      });
+  }
 }
 
 function sanitizeUser(u: StoredUser): UserAccount {
@@ -1208,6 +1239,27 @@ async function ensureVideoFile(id: string, quality: string): Promise<string> {
 }
 
 async function startServer() {
+  if (firestoreStore) {
+    try {
+      const cloudSnapshot = await firestoreStore.load();
+      if (cloudSnapshot) {
+        db = {
+          ...createInitialDatabase(),
+          ...cloudSnapshot,
+          sessions: [],
+          password_resets: [],
+          two_factor_challenges: [],
+        } as DatabaseSchema;
+        firestoreActive = true;
+        console.log('PAMZ application database loaded from Firestore.');
+      } else {
+        console.log('Firestore is reachable; waiting for the first protected admin backup import.');
+      }
+    } catch (err) {
+      console.error('Unable to load Firestore snapshot; starting in local recovery mode:', err);
+    }
+  }
+
   const app = express();
   app.set('trust proxy', 1);
   app.use((_req, res, next) => {
@@ -1230,6 +1282,8 @@ async function startServer() {
       ok: true,
       uptimeSec: Math.round(process.uptime()),
       storageBytes: fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0,
+      storageMode: firestoreActive ? 'firestore' : 'local-recovery',
+      firestoreConfigured: Boolean(firestoreStore),
     });
   });
 
@@ -4320,29 +4374,15 @@ async function startServer() {
       return res.status(400).json({ error: 'Invalid backup archive payload.' });
     }
     const restorableKeys: Array<keyof DatabaseSchema> = [
-      'artists',
-      'music_categories',
-      'albums',
-      'songs',
-      'lyrics',
-      'movies',
-      'videos',
-      'movie_categories',
-      'series',
-      'seasons',
-      'episodes',
-      'books',
-      'audiobooks',
-      'podcasts',
-      'podcast_episodes',
-      'banners',
-      'app_pages',
-      'ui_configuration',
-      'app_settings',
-      'advertisements',
-      'content_rights',
-      'user_roles',
-      'permissions',
+      'users', 'user_profiles', 'user_settings', 'user_roles', 'permissions',
+      'artists', 'music_categories', 'albums', 'songs', 'lyrics', 'playlists',
+      'playlist_items', 'movies', 'movie_categories', 'videos', 'series',
+      'seasons', 'episodes', 'books', 'audiobooks', 'podcasts',
+      'podcast_episodes', 'downloads', 'favorites', 'watch_history',
+      'listening_history', 'reading_progress', 'media_assets', 'upload_jobs',
+      'sync_operations', 'banners', 'app_pages', 'ui_configuration',
+      'app_settings', 'advertisements', 'ad_settings', 'analytics_events',
+      'notifications', 'reports', 'audit_logs', 'content_rights', 'admin_users',
     ];
     let restoredCollections = 0;
     for (const key of restorableKeys) {
@@ -4351,9 +4391,30 @@ async function startServer() {
         restoredCollections += 1;
       }
     }
+    // Runtime sessions, password resets and two-factor challenges are intentionally
+    // excluded from backups and are never restored to persistent cloud storage.
+    db.sessions = [];
+    db.password_resets = [];
+    db.two_factor_challenges = [];
     recordAudit(admin.uid, admin.email, `Restored backup (${restoredCollections} collections)`, 'system', 'restore');
-    saveDatabase();
-    res.json({ ok: true, restoredCollections });
+    saveDatabase(false, false);
+
+    let firestorePersisted = false;
+    if (firestoreStore) {
+      try {
+        await firestoreStore.save(JSON.parse(JSON.stringify(db)) as Record<string, unknown>);
+        firestoreActive = true;
+        firestorePersisted = true;
+      } catch (err) {
+        console.error('Firestore backup migration failed:', err);
+        return res.status(503).json({
+          error: 'The backup was restored in the current server session, but Firestore migration failed. Your downloaded backup remains safe; check Render credentials and retry.',
+          restoredCollections,
+          firestorePersisted: false,
+        });
+      }
+    }
+    res.json({ ok: true, restoredCollections, firestorePersisted });
   });
 
   const httpServer = http.createServer(app);
@@ -4386,7 +4447,9 @@ async function startServer() {
   });
 
   const shutdown = () => {
-    httpServer.close(() => process.exit(0));
+    httpServer.close(() => {
+      void firestoreWriteQueue.finally(() => process.exit(0));
+    });
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
