@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - safety-reliability-repairs
+      - feature/firestore-persistent-storage
   pull_request:
     branches:
       - main
