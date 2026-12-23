@@ -574,6 +574,9 @@ async function restoreDatabaseFromRemoteStores(): Promise<void> {
       lastRemoteSyncAt = new Date().toISOString();
       lastRemoteSyncError = null;
       console.log(`[PAMZ Remote DB Sync] Restored persistent state from Cloudinary (${db.users.length} users, ${db.songs.length} songs, ${db.movies.length} movies).`);
+      if (isSupabaseSnapshotConfigured()) {
+        await flushSupabaseDatabaseSync();
+      }
     }
   } catch (err) {
     lastRemoteSyncError = err instanceof Error ? err.message : String(err);
@@ -1588,7 +1591,8 @@ async function startServer() {
         requireCloudinaryMedia: isCloudinaryRequiredForMedia(),
         ephemeralDiskRisk: Boolean(
           (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') &&
-          (!cloudinaryMedia || (!remoteDbSync && !supabaseDbSync))
+          (!cloudinaryMedia ||
+            !((remoteDbSync && lastRemoteSyncAt) || (supabaseDbSync && lastSupabaseSyncAt)))
         ),
         lastRemoteSyncAt,
         lastSupabaseSyncAt,
