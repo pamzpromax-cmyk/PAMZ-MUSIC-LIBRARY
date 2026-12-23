@@ -1592,7 +1592,6 @@ async function startServer() {
         ),
         lastRemoteSyncAt,
         lastSupabaseSyncAt,
-        supabaseSyncError: lastSupabaseSyncError,
       },
     });
   });
