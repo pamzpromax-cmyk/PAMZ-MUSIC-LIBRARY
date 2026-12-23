@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import dotenv from 'dotenv';
 import express from 'express';
+import { isSupabaseSnapshotConfigured, loadSupabaseSnapshot, saveSupabaseSnapshot } from './server/supabaseSnapshotStore.ts';
 import {
   BRAND_IMAGES,
   INITIAL_ADVERTISEMENTS,
@@ -451,6 +452,51 @@ let remoteSyncDirty = false;
 let lastRemoteSyncAt: string | null = null;
 let lastRemoteSyncError: string | null = null;
 
+let supabaseSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let supabaseSyncInFlight: Promise<void> | null = null;
+let supabaseSyncDirty = false;
+let lastSupabaseSyncAt: string | null = null;
+let lastSupabaseSyncError: string | null = null;
+
+async function flushSupabaseDatabaseSync(): Promise<boolean> {
+  if (!isSupabaseSnapshotConfigured()) return false;
+  if (supabaseSyncTimer) {
+    clearTimeout(supabaseSyncTimer);
+    supabaseSyncTimer = null;
+  }
+  supabaseSyncDirty = true;
+  if (supabaseSyncInFlight) {
+    await supabaseSyncInFlight;
+    if (!supabaseSyncDirty) return lastSupabaseSyncError === null;
+  }
+  const runUpload = async () => {
+    while (supabaseSyncDirty) {
+      supabaseSyncDirty = false;
+      try {
+        await saveSupabaseSnapshot(db);
+        lastSupabaseSyncAt = new Date().toISOString();
+        lastSupabaseSyncError = null;
+      } catch (err) {
+        lastSupabaseSyncError = err instanceof Error ? err.message : String(err);
+        console.error('[PAMZ Supabase DB Sync] Upload failed:', lastSupabaseSyncError);
+      }
+    }
+  };
+  supabaseSyncInFlight = runUpload().finally(() => { supabaseSyncInFlight = null; });
+  await supabaseSyncInFlight;
+  return lastSupabaseSyncError === null;
+}
+
+function scheduleSupabaseDatabaseSync() {
+  if (!isSupabaseSnapshotConfigured()) return;
+  supabaseSyncDirty = true;
+  if (supabaseSyncTimer) return;
+  supabaseSyncTimer = setTimeout(() => {
+    supabaseSyncTimer = null;
+    void flushSupabaseDatabaseSync();
+  }, 2000);
+}
+
 async function flushRemoteDatabaseSync(): Promise<boolean> {
   if (!isRemoteDbSyncEnabled()) return false;
   if (remoteSyncTimer) {
@@ -495,24 +541,42 @@ function scheduleRemoteDatabaseSync() {
   }, 2500);
 }
 
-async function restoreDatabaseFromCloudinaryIfFresh(): Promise<void> {
-  if (!isRemoteDbSyncEnabled() || hadExistingDbFileAtBoot) return;
+async function restoreDatabaseFromRemoteStores(): Promise<void> {
+  if (hadExistingDbFileAtBoot) return;
+
+  if (isSupabaseSnapshotConfigured()) {
+    try {
+      const remote = await loadSupabaseSnapshot();
+      if (remote && Array.isArray(remote.users) && Array.isArray(remote.songs)) {
+        Object.assign(db, { ...createInitialDatabase(), ...(remote as Partial<DatabaseSchema>) });
+        const tmpPath = `${DB_PATH}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
+        fs.renameSync(tmpPath, DB_PATH);
+        lastSupabaseSyncAt = new Date().toISOString();
+        lastSupabaseSyncError = null;
+        console.log(`[PAMZ Supabase DB Sync] Restored persistent state (${db.users.length} users, ${db.songs.length} songs, ${db.movies.length} movies).`);
+        return;
+      }
+    } catch (err) {
+      lastSupabaseSyncError = err instanceof Error ? err.message : String(err);
+      console.error('[PAMZ Supabase DB Sync] Restore failed:', lastSupabaseSyncError);
+    }
+  }
+
+  if (!isRemoteDbSyncEnabled()) return;
   try {
     const remote = await downloadDatabaseSnapshotFromCloudinary();
     if (remote && Array.isArray(remote.users) && Array.isArray(remote.songs)) {
-      const merged: DatabaseSchema = {
-        ...createInitialDatabase(),
-        ...(remote as Partial<DatabaseSchema>),
-      };
-      Object.assign(db, merged);
+      Object.assign(db, { ...createInitialDatabase(), ...(remote as Partial<DatabaseSchema>) });
       const tmpPath = `${DB_PATH}.tmp`;
       fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
       fs.renameSync(tmpPath, DB_PATH);
       lastRemoteSyncAt = new Date().toISOString();
       lastRemoteSyncError = null;
-      console.log(
-        `[PAMZ Remote DB Sync] Restored persistent state from Cloudinary (${db.users.length} users, ${db.songs.length} songs, ${db.movies.length} movies).`
-      );
+      console.log(`[PAMZ Remote DB Sync] Restored persistent state from Cloudinary (${db.users.length} users, ${db.songs.length} songs, ${db.movies.length} movies).`);
+      if (isSupabaseSnapshotConfigured()) {
+        await flushSupabaseDatabaseSync();
+      }
     }
   } catch (err) {
     lastRemoteSyncError = err instanceof Error ? err.message : String(err);
@@ -528,9 +592,10 @@ function saveDatabase(bumpSyncRevision = false, immediateRemoteSync = false) {
   fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpPath, DB_PATH);
   if (immediateRemoteSync) {
-    void flushRemoteDatabaseSync();
+    void Promise.all([flushRemoteDatabaseSync(), flushSupabaseDatabaseSync()]);
   } else {
     scheduleRemoteDatabaseSync();
+    scheduleSupabaseDatabaseSync();
   }
 }
 
@@ -1511,6 +1576,7 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     const cloudinaryMedia = isCloudinaryConfigured();
     const remoteDbSync = isRemoteDbSyncEnabled();
+    const supabaseDbSync = isSupabaseSnapshotConfigured();
     res.setHeader('Cache-Control', 'no-store');
     res.type('application/json').json({
       ok: true,
@@ -1521,11 +1587,15 @@ async function startServer() {
       persistence: {
         cloudinaryMedia,
         remoteDbSync,
+        supabaseDbSync,
         requireCloudinaryMedia: isCloudinaryRequiredForMedia(),
         ephemeralDiskRisk: Boolean(
-          (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && (!cloudinaryMedia || !remoteDbSync)
+          (process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') &&
+          (!cloudinaryMedia ||
+            !((remoteDbSync && lastRemoteSyncAt) || (supabaseDbSync && lastSupabaseSyncAt)))
         ),
         lastRemoteSyncAt,
+        lastSupabaseSyncAt,
       },
     });
   });
@@ -4778,7 +4848,7 @@ async function startServer() {
   }
 
   startupRestorePromise = Promise.race([
-    restoreDatabaseFromCloudinaryIfFresh(),
+    restoreDatabaseFromRemoteStores(),
     new Promise<void>((resolve) => setTimeout(resolve, 8000)),
   ]);
 
@@ -4793,7 +4863,7 @@ async function startServer() {
     shuttingDown = true;
     try {
       await Promise.race([
-        flushRemoteDatabaseSync(),
+        Promise.all([flushRemoteDatabaseSync(), flushSupabaseDatabaseSync()]),
         new Promise((resolve) => setTimeout(resolve, 6000)),
       ]);
     } catch {
