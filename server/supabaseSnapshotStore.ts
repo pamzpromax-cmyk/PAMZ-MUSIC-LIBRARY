@@ -37,7 +37,7 @@ export async function loadSupabaseSnapshot(): Promise<DatabaseSnapshot | null> {
   return rows[0]?.payload && typeof rows[0].payload === 'object' ? rows[0].payload : null;
 }
 
-export async function saveSupabaseSnapshot(snapshot: DatabaseSnapshot): Promise<void> {
+export async function saveSupabaseSnapshot(snapshot: object): Promise<void> {
   await request('pamz_app_state?on_conflict=id', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
