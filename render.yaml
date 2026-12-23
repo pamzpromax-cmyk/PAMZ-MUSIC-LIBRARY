@@ -21,7 +21,7 @@ services:
       - key: ADMIN_BOOTSTRAP_EMAIL
         sync: false
       - key: SUPABASE_URL
-        sync: false
+        value: https://qvbbnqinyrpanffjmhoa.supabase.co
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: CLOUDINARY_CLOUD_NAME
